@@ -82,7 +82,7 @@ fun DeviceListScreen(
                 title = {
                     Column {
                         Text("Box Control", fontWeight = FontWeight.SemiBold)
-                        Text("Приставки по IP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Устройства", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
@@ -103,9 +103,9 @@ fun DeviceListScreen(
             ) {
                 Icon(Icons.Default.Router, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(16.dp))
-                Text("Добавьте первую приставку", style = MaterialTheme.typography.headlineSmall)
+                Text("Добавьте первое устройство", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Телефон должен иметь сетевой доступ к IP-адресу приставки, а на ней должен быть включён ADB по сети.",
+                    "Телефон должен иметь сетевой доступ к устройству, а на нём должен быть включён ADB по сети.",
                     modifier = Modifier.padding(top = 8.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -173,7 +173,7 @@ private fun DeviceDialog(profile: DeviceProfile?, onDismiss: () -> Unit, onSave:
     var pairingPort by remember { mutableStateOf(profile?.pairingPort?.toString().orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (profile == null) "Новая приставка" else "Параметры приставки") },
+        title = { Text(if (profile == null) "Новое устройство" else "Параметры устройства") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
@@ -240,7 +240,7 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Column { Text(profile?.name ?: "Приставка"); Text(profile?.let { "${it.host}:${it.port}" }.orEmpty(), style = MaterialTheme.typography.labelMedium) } },
+                title = { Column { Text(profile?.name ?: "Устройство"); Text(profile?.let { "${it.host}:${it.port}" }.orEmpty(), style = MaterialTheme.typography.labelMedium) } },
                 actions = {
                     StatusPill(status)
                     IconButton(onClick = { viewModel.refreshSummary() }) { Icon(Icons.Default.Refresh, "Обновить") }
