@@ -47,15 +47,15 @@ Production-ключ не включён в репозиторий. В Android St
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-## GitHub Actions: проверочная сборка
+## GitHub Actions: проверка и production release
 
-Workflow `.github/workflows/build-apk.yml` запускается при push в `main`, для pull request и вручную через **Actions → Build APK → Run workflow**. Он выполняет unit-тесты и lint, собирает R8-оптимизированный release APK с временной debug-подписью, проверяет подпись и публикует APK вместе с SHA-256 в артефакте запуска.
+Единый workflow `.github/workflows/release-apk.yml` разделяет PR-проверку и публикацию без повторной сборки на одном событии:
 
-APK из CI предназначен для установки и тестирования. Для production-релиза используйте собственный защищённый keystore.
+- в pull request job `Test pull request` выполняет unit-тесты и lint, собирает R8-оптимизированный APK с временной debug-подписью и сохраняет APK, SHA-256 и отчёты в артефактах запуска;
+- после merge событие push в защищённую ветку `main` запускает job `Publish new version`; если тега для текущего `versionName` ещё нет, workflow тестирует проект, собирает APK с production-ключом, создаёт тег и GitHub Release;
+- если Release для текущей версии уже существует, production-сборка и публикация пропускаются.
 
-## GitHub Actions: production release
-
-Workflow `.github/workflows/release-apk.yml` создаёт тег из `versionName`, собирает APK с постоянным production-ключом и публикует GitHub Release с APK, SHA-256 и автоматически сформированными примечаниями к выпуску.
+В правилах защиты ветки `main` рекомендуется сделать проверку `Test pull request` обязательной. Ручной запуск оставлен как резервный вариант и разрешён только для `main`.
 
 ### 1. Создание ключа
 
@@ -84,10 +84,10 @@ Secrets можно сохранить на уровне репозитория �
 
 ### 3. Выпуск новой версии
 
-1. Увеличьте `versionCode` и задайте SemVer в `versionName` внутри `app/build.gradle.kts`, например `0.0.2`.
-2. Зафиксируйте изменение и отправьте ветку `main` на GitHub.
-3. Откройте **Actions → Release APK → Run workflow**, выберите `main` и запустите workflow.
+1. В рабочей ветке увеличьте `versionCode` и задайте SemVer в `versionName` внутри `app/build.gradle.kts`, например `0.0.2`.
+2. Создайте pull request в `main` и дождитесь успешной проверки `Test pull request`.
+3. После merge workflow автоматически обнаружит новую версию, создаст тег `v<versionName>` и опубликует GitHub Release.
 
 Workflow сформирует тег `v<versionName>`, например `v0.0.2`, и создаст раздел **Releases** с файлами `Box-Control-0.0.2.apk` и `Box-Control-0.0.2.apk.sha256`.
 
-Альтернативный вариант — самостоятельно отправить тег `v*`. В этом случае workflow проверит, что тег точно совпадает с `versionName`, и опубликует release. Версии с суффиксом (`0.0.2-alpha.1`) автоматически отмечаются как prerelease.
+Если версия в `app/build.gradle.kts` не изменилась, новый тег и Release не создаются. Версии с суффиксом (`0.0.2-alpha.1`) автоматически отмечаются как prerelease. Для повторного запуска можно использовать **Actions → Build and Release APK → Run workflow** на ветке `main`.

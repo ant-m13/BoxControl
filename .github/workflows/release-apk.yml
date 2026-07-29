@@ -1,9 +1,10 @@
-name: Release APK
+name: Build and Release APK
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+  pull_request:
   workflow_dispatch:
     inputs:
       prerelease:
@@ -13,18 +14,87 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    name: Test pull request
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run tests, lint, and build test APK
+        run: >-
+          ./gradlew --no-daemon clean testDebugUnitTest lintDebug assembleRelease
+          -PboxControlUseDebugSigning=true --stacktrace
+
+      - name: Verify and prepare test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_apk="app/build/outputs/apk/release/app-release.apk"
+          short_sha="${GITHUB_SHA:0:7}"
+          output_dir="artifacts"
+          output_apk="$output_dir/Box-Control-$short_sha.apk"
+
+          mkdir -p "$output_dir"
+          cp "$source_apk" "$output_apk"
+
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose "$output_apk"
+          sha256sum "$output_apk" > "$output_apk.sha256"
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: box-control-apk-${{ github.run_number }}
+          path: |
+            artifacts/Box-Control-*.apk
+            artifacts/Box-Control-*.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: box-control-reports-${{ github.run_number }}
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+          retention-days: 14
+
   release:
-    name: Build and publish release
+    if: github.event_name != 'pull_request'
+    name: Publish new version
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
+    permissions:
+      contents: write
 
     steps:
       - name: Check out repository
@@ -49,8 +119,6 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          REF_TYPE: ${{ github.ref_type }}
           MANUAL_PRERELEASE: ${{ inputs.prerelease }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,19 +142,14 @@ jobs:
           fi
 
           tag="v$version"
-          if [[ "$REF_TYPE" == "tag" ]]; then
-            if [[ "$REF_NAME" != "$tag" ]]; then
-              echo "::error::Тег $REF_NAME не совпадает с versionName $version (ожидается $tag)"
+          should_release=true
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            if gh release view "$tag" >/dev/null 2>&1; then
+              should_release=false
+            else
+              echo "::error::Тег $tag уже существует без GitHub Release. Исправьте тег вручную перед повторным запуском."
               exit 1
             fi
-            git fetch origin main --no-tags
-            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-              echo "::error::Тег должен указывать на коммит из ветки main"
-              exit 1
-            fi
-          elif git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "::error::Тег $tag уже существует. Увеличьте versionCode и versionName."
-            exit 1
           fi
 
           prerelease=false
@@ -98,8 +161,22 @@ jobs:
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "should_release=$should_release" >> "$GITHUB_OUTPUT"
+
+      - name: Report existing release
+        if: steps.metadata.outputs.should_release != 'true'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          {
+            echo "### Новая версия не обнаружена"
+            echo
+            echo "Release для \`$RELEASE_TAG\` уже существует. Сборка и публикация пропущены."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate signing secrets
+        if: steps.metadata.outputs.should_release == 'true'
         shell: bash
         env:
           BOX_CONTROL_RELEASE_KEYSTORE_BASE64: ${{ secrets.BOX_CONTROL_RELEASE_KEYSTORE_BASE64 }}
@@ -122,6 +199,7 @@ jobs:
           exit "$missing"
 
       - name: Decode release keystore
+        if: steps.metadata.outputs.should_release == 'true'
         shell: bash
         env:
           BOX_CONTROL_RELEASE_KEYSTORE_BASE64: ${{ secrets.BOX_CONTROL_RELEASE_KEYSTORE_BASE64 }}
@@ -132,6 +210,7 @@ jobs:
           echo "BOX_CONTROL_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
 
       - name: Test, lint, and build signed release APK
+        if: steps.metadata.outputs.should_release == 'true'
         env:
           BOX_CONTROL_KEYSTORE_PASSWORD: ${{ secrets.BOX_CONTROL_KEYSTORE_PASSWORD }}
           BOX_CONTROL_KEY_ALIAS: ${{ secrets.BOX_CONTROL_KEY_ALIAS }}
@@ -139,6 +218,7 @@ jobs:
         run: ./gradlew --no-daemon clean testDebugUnitTest lintDebug assembleRelease --stacktrace
 
       - name: Verify and prepare release files
+        if: steps.metadata.outputs.should_release == 'true'
         shell: bash
         env:
           RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
@@ -159,25 +239,43 @@ jobs:
             sha256sum "$(basename "$output_apk")" > "$(basename "$output_apk").sha256"
           )
 
+      - name: Upload release files
+        if: steps.metadata.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: box-control-release-${{ steps.metadata.outputs.version }}
+          path: |
+            artifacts/Box-Control-*.apk
+            artifacts/Box-Control-*.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload test and lint reports
+        if: always() && steps.metadata.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: box-control-release-reports-${{ github.run_number }}
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Create tag and GitHub Release
+        if: steps.metadata.outputs.should_release == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
           RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
           IS_PRERELEASE: ${{ steps.metadata.outputs.prerelease }}
-          REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
           apk="artifacts/Box-Control-$RELEASE_VERSION.apk"
           checksum="$apk.sha256"
-          flags=(--title "Box Control $RELEASE_VERSION" --generate-notes)
+          flags=(--title "Box Control $RELEASE_VERSION" --generate-notes --target "$GITHUB_SHA")
 
-          if [[ "$REF_TYPE" == "tag" ]]; then
-            flags+=(--verify-tag)
-          else
-            flags+=(--target "$GITHUB_SHA")
-          fi
           if [[ "$IS_PRERELEASE" == "true" ]]; then
             flags+=(--prerelease --latest=false)
           fi
