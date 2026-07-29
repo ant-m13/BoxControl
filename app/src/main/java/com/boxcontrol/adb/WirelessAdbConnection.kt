@@ -14,6 +14,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
+import kotlinx.coroutines.CancellationException
 
 class WirelessAdbManager(private val keys: AdbKeyStore) : AbsAdbConnectionManager() {
     init {
@@ -47,24 +48,38 @@ class WirelessAdbConnection private constructor(
     }
 
     companion object {
-        suspend fun connect(host: String, port: Int, keys: AdbKeyStore): WirelessAdbConnection =
+        suspend fun connect(host: String, port: Int, keys: AdbKeyStore, attempt: ConnectionAttempt? = null): WirelessAdbConnection =
             withContext(Dispatchers.IO) {
                 val manager = WirelessAdbManager(keys)
+                val disconnect = { runCatching { manager.disconnect() }; Unit }
+                attempt?.attach(disconnect)
                 try {
+                    attempt?.ensureActive()
                     if (!manager.connect(host, port)) throw IOException("Не удалось установить TLS ADB-соединение")
                     WirelessAdbConnection(manager)
                 } catch (error: AdbPairingRequiredException) {
+                    attempt?.ensureActive()
                     throw AdbException.PairingRequired(error)
                 } catch (error: AdbAuthenticationFailedException) {
+                    attempt?.ensureActive()
                     throw AdbException.PairingRequired(error)
                 } catch (error: NoRouteToHostException) {
+                    attempt?.ensureActive()
                     throw AdbException.HostUnreachable(error)
                 } catch (error: UnknownHostException) {
+                    attempt?.ensureActive()
                     throw AdbException.HostUnreachable(error)
                 } catch (error: SocketTimeoutException) {
+                    attempt?.ensureActive()
                     throw AdbException.HostUnreachable(error)
                 } catch (error: ConnectException) {
+                    attempt?.ensureActive()
                     throw AdbException.PortClosed(error)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    attempt?.ensureActive()
+                    throw error
                 }
             }
     }

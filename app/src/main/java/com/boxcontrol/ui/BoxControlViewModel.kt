@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -46,6 +48,7 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     val activeProfile = sessions.activeProfile
     private val _connectionInProgress = MutableStateFlow(false)
     val connectionInProgress = _connectionInProgress.asStateFlow()
+    private var connectionJob: Job? = null
 
     private val _summary = MutableStateFlow(DeviceSummary())
     val summary = _summary.asStateFlow()
@@ -99,16 +102,28 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
         repository.deleteDevice(profile)
     }
 
-    fun connect(profile: DeviceProfile, onConnected: () -> Unit) = viewModelScope.launch {
-        if (_connectionInProgress.value) return@launch
-        _connectionInProgress.value = true
-        try {
-            runCatching { sessions.connect(profile) }
-                .onSuccess { refreshSummary(); onConnected() }
-                .onFailure(::error)
-        } finally {
-            _connectionInProgress.value = false
+    fun connect(profile: DeviceProfile, onConnected: () -> Unit) {
+        if (connectionJob?.isActive == true) return
+        connectionJob = viewModelScope.launch {
+            _connectionInProgress.value = true
+            try {
+                sessions.connect(profile)
+                refreshSummary()
+                onConnected()
+            } catch (_: CancellationException) {
+                // User-initiated cancellation is not an error.
+            } catch (error: Throwable) {
+                error(error)
+            } finally {
+                _connectionInProgress.value = false
+                if (connectionJob === currentCoroutineContext()[Job]) connectionJob = null
+            }
         }
+    }
+
+    fun cancelConnectionAttempt() {
+        sessions.cancelConnectionAttempt()
+        connectionJob?.cancel()
     }
 
     fun disconnect() = viewModelScope.launch { sessions.disconnect() }

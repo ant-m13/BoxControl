@@ -5,6 +5,7 @@ import com.boxcontrol.data.ConnectionStatus
 import com.boxcontrol.data.ConnectionMode
 import com.boxcontrol.data.DeviceProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +13,31 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+class ConnectionAttempt {
+    private val cancelled = AtomicBoolean(false)
+    private val closeAction = AtomicReference<(() -> Unit)?>(null)
+
+    fun attach(action: () -> Unit) {
+        if (cancelled.get()) {
+            action()
+            throw CancellationException("Подключение отменено")
+        }
+        closeAction.set(action)
+        if (cancelled.get() && closeAction.compareAndSet(action, null)) action()
+    }
+
+    fun cancel() {
+        cancelled.set(true)
+        closeAction.getAndSet(null)?.invoke()
+    }
+
+    fun ensureActive() {
+        if (cancelled.get()) throw CancellationException("Подключение отменено")
+    }
+}
 
 class AdbSessionManager(
     private val repository: BoxRepository,
@@ -19,6 +45,7 @@ class AdbSessionManager(
 ) {
     private val mutex = Mutex()
     private var connection: BoxAdbConnection? = null
+    private val connectionAttempt = AtomicReference<ConnectionAttempt?>(null)
     private val _status = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val _activeProfile = MutableStateFlow<DeviceProfile?>(null)
 
@@ -26,20 +53,25 @@ class AdbSessionManager(
     val activeProfile: StateFlow<DeviceProfile?> = _activeProfile.asStateFlow()
 
     suspend fun connect(profile: DeviceProfile) = mutex.withLock {
+        val attempt = ConnectionAttempt()
+        connectionAttempt.set(attempt)
         disconnectInternal()
         _activeProfile.value = profile
         _status.value = ConnectionStatus.CONNECTING
         try {
             connection = if (profile.connectionMode == ConnectionMode.WIRELESS_TLS.name) {
-                connectWirelessWithRetry(profile.host, profile.port)
+                connectWirelessWithRetry(profile.host, profile.port, attempt)
             } else {
-                AdbConnection.connectWithRetry(profile.host, profile.port, keys) {
+                AdbConnection.connectWithRetry(profile.host, profile.port, keys, attempt) {
                     _status.value = ConnectionStatus.AUTHORIZATION_REQUIRED
                 }
             }
             _status.value = ConnectionStatus.ONLINE
             repository.markConnected(profile)
             repository.log(profile.id, "Подключение", "${profile.host}:${profile.port}", true)
+        } catch (cancelled: CancellationException) {
+            disconnectInternal()
+            throw cancelled
         } catch (error: Throwable) {
             _status.value = when (error) {
                 is AdbException.HostUnreachable -> ConnectionStatus.UNREACHABLE
@@ -48,7 +80,13 @@ class AdbSessionManager(
             }
             repository.log(profile.id, "Подключение", error.message ?: error.javaClass.simpleName, false)
             throw error
+        } finally {
+            connectionAttempt.compareAndSet(attempt, null)
         }
+    }
+
+    fun cancelConnectionAttempt() {
+        connectionAttempt.get()?.cancel()
     }
 
     suspend fun disconnect() = mutex.withLock { disconnectInternal() }
@@ -75,12 +113,15 @@ class AdbSessionManager(
         _status.value = ConnectionStatus.DISCONNECTED
     }
 
-    private suspend fun connectWirelessWithRetry(host: String, port: Int): BoxAdbConnection {
+    private suspend fun connectWirelessWithRetry(host: String, port: Int, attempt: ConnectionAttempt): BoxAdbConnection {
         var last: Throwable? = null
         for (delayMs in listOf(0L, 1_000L, 2_000L, 5_000L)) {
             if (delayMs > 0) delay(delayMs)
+            attempt.ensureActive()
             try {
-                return WirelessAdbConnection.connect(host, port, keys)
+                return WirelessAdbConnection.connect(host, port, keys, attempt)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Throwable) {
                 last = error
             }

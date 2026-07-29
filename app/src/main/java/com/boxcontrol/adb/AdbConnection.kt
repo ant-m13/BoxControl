@@ -120,25 +120,40 @@ class AdbConnection private constructor(
             host: String,
             port: Int,
             keys: AdbKeyStore,
+            attempt: ConnectionAttempt? = null,
             onAuthorizationRequired: () -> Unit = {},
         ): AdbConnection = withContext(Dispatchers.IO) {
             val socket = Socket()
+            val closeSocket = { runCatching { socket.close() }; Unit }
+            attempt?.attach(closeSocket)
             try {
+                attempt?.ensureActive()
                 socket.tcpNoDelay = true
                 socket.keepAlive = true
                 socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT)
+            } catch (cancelled: CancellationException) {
+                socket.close()
+                throw cancelled
             } catch (error: NoRouteToHostException) {
                 socket.close()
+                attempt?.ensureActive()
                 throw AdbException.HostUnreachable(error)
             } catch (error: UnknownHostException) {
                 socket.close()
+                attempt?.ensureActive()
                 throw AdbException.HostUnreachable(error)
             } catch (error: SocketTimeoutException) {
                 socket.close()
+                attempt?.ensureActive()
                 throw AdbException.HostUnreachable(error)
             } catch (error: ConnectException) {
                 socket.close()
+                attempt?.ensureActive()
                 throw AdbException.PortClosed(error)
+            } catch (error: Throwable) {
+                socket.close()
+                attempt?.ensureActive()
+                throw error
             }
 
             try {
@@ -178,6 +193,7 @@ class AdbConnection private constructor(
                 AdbConnection(socket, CoroutineScope(SupervisorJob() + Dispatchers.IO)).also { it.startReader() }
             } catch (error: Throwable) {
                 socket.close()
+                attempt?.ensureActive()
                 throw error
             }
         }
@@ -186,15 +202,19 @@ class AdbConnection private constructor(
             host: String,
             port: Int,
             keys: AdbKeyStore,
+            attempt: ConnectionAttempt? = null,
             onAuthorizationRequired: () -> Unit,
         ): AdbConnection {
             var last: Throwable? = null
             for (delayMs in listOf(0L, 1_000L, 2_000L, 5_000L)) {
                 if (delayMs > 0) delay(delayMs)
+                attempt?.ensureActive()
                 try {
-                    return connect(host, port, keys, onAuthorizationRequired)
+                    return connect(host, port, keys, attempt, onAuthorizationRequired)
                 } catch (error: AdbException.AuthorizationTimeout) {
                     throw error
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Throwable) {
                     last = error
                 }

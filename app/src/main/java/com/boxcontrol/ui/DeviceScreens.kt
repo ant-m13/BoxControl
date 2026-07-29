@@ -135,6 +135,8 @@ fun DeviceListScreen(
                                 if (active?.id == profile.id && status == ConnectionStatus.ONLINE) {
                                     Button(onClick = onDashboard) { Text("Открыть") }
                                     OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Отключить") }
+                                } else if (connectionInProgress && active?.id == profile.id) {
+                                    OutlinedButton(onClick = viewModel::cancelConnectionAttempt) { Text("Отменить") }
                                 } else {
                                     Button(
                                         enabled = !connectionInProgress,
