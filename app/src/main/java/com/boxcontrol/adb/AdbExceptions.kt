@@ -12,3 +12,9 @@ sealed class AdbException(message: String, cause: Throwable? = null) : IOExcepti
     class Unsupported(details: String) : AdbException("Команда не поддерживается: $details")
     class ConnectionLost(cause: Throwable? = null) : AdbException("Соединение с приставкой потеряно.", cause)
 }
+
+internal fun Throwable.asUserFacingAdbError(): Throwable = when (this) {
+    is AdbException -> this
+    is IOException -> AdbException.ConnectionLost(this)
+    else -> this
+}

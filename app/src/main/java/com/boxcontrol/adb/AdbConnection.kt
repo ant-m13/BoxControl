@@ -48,6 +48,7 @@ class AdbConnection private constructor(
                 throw cancelled
             } catch (error: Throwable) {
                 streams.values.forEach { it.incoming.close(error) }
+                runCatching { socket.close() }
             }
         }
     }

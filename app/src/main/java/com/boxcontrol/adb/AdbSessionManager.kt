@@ -88,13 +88,14 @@ class AdbSessionManager(
             disconnectInternal()
             throw cancelled
         } catch (error: Throwable) {
-            _status.value = when (error) {
+            val reported = error.asUserFacingAdbError()
+            _status.value = when (reported) {
                 is AdbException.HostUnreachable -> ConnectionStatus.UNREACHABLE
                 is AdbException.PortClosed -> ConnectionStatus.WRONG_PORT
                 else -> ConnectionStatus.ADB_ERROR
             }
-            repository.log(profile.id, "Подключение", error.message ?: error.javaClass.simpleName, false)
-            throw error
+            repository.log(profile.id, "Подключение", reported.message ?: reported.javaClass.simpleName, false)
+            throw reported
         } finally {
             connectionAttempt.compareAndSet(attempt, null)
         }
@@ -160,9 +161,13 @@ class AdbSessionManager(
             withContext(Dispatchers.IO) { block(requireConnection()) }.also {
                 repository.log(profile?.id, name, "Выполнено", true)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Throwable) {
-            repository.log(profile?.id, name, error.message ?: error.javaClass.simpleName, false)
-            throw error
+            val reported = error.asUserFacingAdbError()
+            if (reported is AdbException.ConnectionLost) disconnectInternal()
+            repository.log(profile?.id, name, reported.message ?: reported.javaClass.simpleName, false)
+            throw reported
         } finally {
             val next = synchronized(operations) {
                 operations.remove(operation.id)
