@@ -25,8 +25,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,6 +51,7 @@ private object Route {
 fun BoxControlApp(viewModel: BoxControlViewModel) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
+    val clipboard = LocalClipboardManager.current
     var technicalDetails by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -96,8 +100,17 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
         AlertDialog(
             onDismissRequest = { technicalDetails = null },
             title = { Text("Технические подробности") },
-            text = { Text(details, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            text = {
+                SelectionContainer {
+                    Text(details, modifier = Modifier.verticalScroll(rememberScrollState()))
+                }
+            },
             confirmButton = { TextButton(onClick = { technicalDetails = null }) { Text("Закрыть") } },
+            dismissButton = {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(details)) }) {
+                    Text("Копировать")
+                }
+            },
         )
     }
 }
