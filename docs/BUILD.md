@@ -47,8 +47,47 @@ Production-ключ не включён в репозиторий. В Android St
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-## GitHub Actions
+## GitHub Actions: проверочная сборка
 
 Workflow `.github/workflows/build-apk.yml` запускается при push в `main`, для pull request и вручную через **Actions → Build APK → Run workflow**. Он выполняет unit-тесты и lint, собирает R8-оптимизированный release APK с временной debug-подписью, проверяет подпись и публикует APK вместе с SHA-256 в артефакте запуска.
 
 APK из CI предназначен для установки и тестирования. Для production-релиза используйте собственный защищённый keystore.
+
+## GitHub Actions: production release
+
+Workflow `.github/workflows/release-apk.yml` создаёт тег из `versionName`, собирает APK с постоянным production-ключом и публикует GitHub Release с APK, SHA-256 и автоматически сформированными примечаниями к выпуску.
+
+### 1. Создание ключа
+
+Ключ создаётся один раз. Храните резервную копию отдельно: без этого ключа нельзя будет выпускать обновления поверх уже установленного приложения.
+
+```powershell
+keytool -genkeypair -v -keystore box-control-release.jks -alias box-control -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Преобразуйте keystore в Base64:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("box-control-release.jks")) | Set-Clipboard
+```
+
+### 2. GitHub Secrets
+
+В репозитории откройте **Settings → Secrets and variables → Actions** и добавьте:
+
+- `BOX_CONTROL_RELEASE_KEYSTORE_BASE64` — Base64 из предыдущего шага;
+- `BOX_CONTROL_KEYSTORE_PASSWORD` — пароль keystore;
+- `BOX_CONTROL_KEY_ALIAS` — alias ключа, например `box-control`;
+- `BOX_CONTROL_KEY_PASSWORD` — пароль ключа.
+
+Secrets можно сохранить на уровне репозитория или environment `release`. Файл keystore и пароли нельзя добавлять в Git.
+
+### 3. Выпуск новой версии
+
+1. Увеличьте `versionCode` и задайте SemVer в `versionName` внутри `app/build.gradle.kts`, например `0.0.2`.
+2. Зафиксируйте изменение и отправьте ветку `main` на GitHub.
+3. Откройте **Actions → Release APK → Run workflow**, выберите `main` и запустите workflow.
+
+Workflow сформирует тег `v<versionName>`, например `v0.0.2`, и создаст раздел **Releases** с файлами `Box-Control-0.0.2.apk` и `Box-Control-0.0.2.apk.sha256`.
+
+Альтернативный вариант — самостоятельно отправить тег `v*`. В этом случае workflow проверит, что тег точно совпадает с `versionName`, и опубликует release. Версии с суффиксом (`0.0.2-alpha.1`) автоматически отмечаются как prerelease.

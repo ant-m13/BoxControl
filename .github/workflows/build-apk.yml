@@ -79,3 +79,14 @@ jobs:
             app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Add download instructions
+        if: success()
+        shell: bash
+        run: |
+          {
+            echo "### APK собран"
+            echo
+            echo "Скачайте \`box-control-apk-${{ github.run_number }}\` в разделе **Artifacts** внизу страницы запуска."
+            echo "Production-релизы публикуются отдельным workflow **Release APK**."
+          } >> "$GITHUB_STEP_SUMMARY"

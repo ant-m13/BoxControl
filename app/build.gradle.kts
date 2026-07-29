@@ -5,6 +5,17 @@ plugins {
     id("org.jetbrains.kotlin.kapt")
 }
 
+val releaseStorePath = providers.environmentVariable("BOX_CONTROL_KEYSTORE_PATH").orNull
+val releaseStorePassword = providers.environmentVariable("BOX_CONTROL_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("BOX_CONTROL_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("BOX_CONTROL_KEY_PASSWORD").orNull
+val releaseSigningConfigured = listOf(
+    releaseStorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.boxcontrol"
     compileSdk = 36
@@ -20,11 +31,24 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = file(requireNotNull(releaseStorePath))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
-            if (providers.gradleProperty("boxControlUseDebugSigning").orNull == "true") {
-                signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                releaseSigningConfigured -> signingConfigs.getByName("release")
+                providers.gradleProperty("boxControlUseDebugSigning").orNull == "true" -> signingConfigs.getByName("debug")
+                else -> null
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
