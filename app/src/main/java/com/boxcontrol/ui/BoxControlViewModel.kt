@@ -44,6 +44,8 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val status = sessions.status
     val activeProfile = sessions.activeProfile
+    private val _connectionInProgress = MutableStateFlow(false)
+    val connectionInProgress = _connectionInProgress.asStateFlow()
 
     private val _summary = MutableStateFlow(DeviceSummary())
     val summary = _summary.asStateFlow()
@@ -98,9 +100,15 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun connect(profile: DeviceProfile, onConnected: () -> Unit) = viewModelScope.launch {
-        runCatching { sessions.connect(profile) }
-            .onSuccess { refreshSummary(); onConnected() }
-            .onFailure(::error)
+        if (_connectionInProgress.value) return@launch
+        _connectionInProgress.value = true
+        try {
+            runCatching { sessions.connect(profile) }
+                .onSuccess { refreshSummary(); onConnected() }
+                .onFailure(::error)
+        } finally {
+            _connectionInProgress.value = false
+        }
     }
 
     fun disconnect() = viewModelScope.launch { sessions.disconnect() }

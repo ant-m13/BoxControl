@@ -69,6 +69,7 @@ fun DeviceListScreen(
 ) {
     val devices by viewModel.devices.collectAsState()
     val status by viewModel.status.collectAsState()
+    val connectionInProgress by viewModel.connectionInProgress.collectAsState()
     val active by viewModel.activeProfile.collectAsState()
     val developerMode by viewModel.developerMode.collectAsState()
     var editing by remember { mutableStateOf<DeviceProfile?>(null) }
@@ -136,7 +137,7 @@ fun DeviceListScreen(
                                     OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Отключить") }
                                 } else {
                                     Button(
-                                        enabled = status != ConnectionStatus.CONNECTING && status != ConnectionStatus.AUTHORIZATION_REQUIRED,
+                                        enabled = !connectionInProgress,
                                         onClick = { viewModel.connect(profile, onDashboard) }
                                     ) { Text("Подключить") }
                                 }
