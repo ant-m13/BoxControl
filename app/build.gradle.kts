@@ -17,11 +17,11 @@ val releaseSigningConfigured = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    namespace = "com.boxcontrol"
+    namespace = "io.github.antm13.boxcontrol"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.boxcontrol"
+        applicationId = "io.github.antm13.boxcontrol"
         minSdk = 26
         targetSdk = 36
         versionCode = 2

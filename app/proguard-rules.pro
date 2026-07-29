@@ -1,4 +1,4 @@
--keep class com.boxcontrol.data.** { *; }
+-keep class io.github.antm13.boxcontrol.data.** { *; }
 -keepattributes *Annotation*
 -keep class io.github.muntashirakon.adb.** { *; }
 -keep class org.conscrypt.** { *; }
