@@ -24,11 +24,13 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.SettingsRemote
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Troubleshoot
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
@@ -43,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -159,11 +162,12 @@ fun DeviceListScreen(
         }
     }
 
-    if (adding) DeviceDialog(null, { adding = false }) { n, h, p, m, pp ->
+    if (adding) DeviceDialog(viewModel, null, { adding = false }) { n, h, p, m, pp ->
         viewModel.saveDevice(0, n, h, p, m, pp) { adding = false }
     }
     editing?.let { profile ->
         DeviceDialog(
+            viewModel = viewModel,
             profile = profile,
             onDismiss = { editing = null },
             onDelete = { editing = null; deleting = profile },
@@ -177,6 +181,7 @@ fun DeviceListScreen(
 
 @Composable
 private fun DeviceDialog(
+    viewModel: BoxControlViewModel,
     profile: DeviceProfile?,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -187,6 +192,10 @@ private fun DeviceDialog(
     var port by remember { mutableStateOf((profile?.port ?: 5555).toString()) }
     var mode by remember { mutableStateOf(profile?.connectionMode ?: ConnectionMode.CLASSIC_TCP.name) }
     var pairingPort by remember { mutableStateOf(profile?.pairingPort?.toString().orEmpty()) }
+    val scan by viewModel.networkScan.collectAsState()
+    DisposableEffect(Unit) {
+        onDispose { viewModel.clearNetworkScan() }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (profile == null) "Новое устройство" else "Параметры устройства") },
@@ -204,6 +213,33 @@ private fun DeviceDialog(
                 )
                 OutlinedTextField(host, { host = it }, label = { Text("IPv4 или IPv6") }, singleLine = true)
                 OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("ADB-порт") }, singleLine = true)
+                OutlinedButton(
+                    onClick = { viewModel.scanNetwork(port.toIntOrNull() ?: 0) },
+                    enabled = !scan.isScanning && port.toIntOrNull()?.let { it in 1..65535 } == true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Search, null)
+                    Text("Найти устройства в локальной сети", modifier = Modifier.padding(start = 8.dp))
+                }
+                if (scan.isScanning) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp))
+                        Text("Проверяем адреса…", modifier = Modifier.weight(1f))
+                        TextButton(onClick = viewModel::cancelNetworkScan) { Text("Отменить") }
+                    }
+                } else {
+                    scan.message?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    scan.devices.forEach { device ->
+                        OutlinedButton(
+                            onClick = { host = device.host },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("${device.host}:${device.port}")
+                        }
+                    }
+                }
                 Text("Режим подключения", style = MaterialTheme.typography.titleSmall)
                 Column {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

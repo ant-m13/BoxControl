@@ -17,6 +17,8 @@ import com.boxcontrol.data.DiagnosticReport
 import com.boxcontrol.data.RemoteApp
 import com.boxcontrol.data.RemoteFile
 import com.boxcontrol.data.RuntimePermission
+import com.boxcontrol.network.DiscoveredNetworkDevice
+import com.boxcontrol.network.NetworkDeviceScanner
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,11 +36,17 @@ import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
 data class UiEvent(val message: String, val technicalDetails: String? = null)
+data class NetworkScanState(
+    val isScanning: Boolean = false,
+    val devices: List<DiscoveredNetworkDevice> = emptyList(),
+    val message: String? = null,
+)
 
 class BoxControlViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as BoxControlApplication
     private val repository = app.container.repository
     private val preferences = application.getSharedPreferences("box_control_settings", 0)
+    private val networkScanner = NetworkDeviceScanner(application)
     val sessions = app.container.sessions
 
     val devices = repository.observeDevices()
@@ -50,6 +58,9 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     private val _connectionInProgress = MutableStateFlow(false)
     val connectionInProgress = _connectionInProgress.asStateFlow()
     private var connectionJob: Job? = null
+    private val _networkScan = MutableStateFlow(NetworkScanState())
+    val networkScan = _networkScan.asStateFlow()
+    private var networkScanJob: Job? = null
 
     private val _summary = MutableStateFlow(DeviceSummary())
     val summary = _summary.asStateFlow()
@@ -140,6 +151,36 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     fun cancelConnectionAttempt() {
         sessions.cancelConnectionAttempt()
         connectionJob?.cancel()
+    }
+
+    fun scanNetwork(port: Int) {
+        if (networkScanJob?.isActive == true) return
+        networkScanJob = viewModelScope.launch {
+            _networkScan.value = NetworkScanState(isScanning = true)
+            try {
+                val devices = networkScanner.scan(port)
+                _networkScan.value = NetworkScanState(
+                    devices = devices,
+                    message = if (devices.isEmpty()) "Устройства с открытым портом $port не найдены" else "Найдено: ${devices.size}",
+                )
+            } catch (cancelled: CancellationException) {
+                _networkScan.value = NetworkScanState(message = "Сканирование отменено")
+                throw cancelled
+            } catch (error: Throwable) {
+                _networkScan.value = NetworkScanState(message = error.message ?: "Не удалось просканировать сеть")
+            } finally {
+                if (networkScanJob === currentCoroutineContext()[Job]) networkScanJob = null
+            }
+        }
+    }
+
+    fun cancelNetworkScan() {
+        networkScanJob?.cancel()
+    }
+
+    fun clearNetworkScan() {
+        networkScanJob?.cancel()
+        _networkScan.value = NetworkScanState()
     }
 
     fun disconnect() = viewModelScope.launch { sessions.disconnect() }
