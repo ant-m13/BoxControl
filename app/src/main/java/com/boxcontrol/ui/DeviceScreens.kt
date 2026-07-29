@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
@@ -187,21 +189,41 @@ private fun DeviceDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (profile == null) "Новое устройство" else "Параметры устройства") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
                 OutlinedTextField(host, { host = it }, label = { Text("IPv4 или IPv6") }, singleLine = true)
                 OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("ADB-порт") }, singleLine = true)
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    RadioButton(selected = mode == ConnectionMode.CLASSIC_TCP.name, onClick = { mode = ConnectionMode.CLASSIC_TCP.name })
-                    Text("ADB over TCP")
-                    RadioButton(selected = mode == ConnectionMode.WIRELESS_TLS.name, onClick = { mode = ConnectionMode.WIRELESS_TLS.name })
-                    Text("Wireless TLS")
+                Text("Режим подключения", style = MaterialTheme.typography.titleSmall)
+                Column {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        RadioButton(selected = mode == ConnectionMode.CLASSIC_TCP.name, onClick = { mode = ConnectionMode.CLASSIC_TCP.name })
+                        Text("ADB over TCP")
+                    }
+                    Text(
+                        "Для устройств с включённым ADB по сети, обычно на порту 5555. Трафик не шифруется — используйте только в доверенной сети.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 48.dp),
+                    )
+                }
+                Column {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        RadioButton(selected = mode == ConnectionMode.WIRELESS_TLS.name, onClick = { mode = ConnectionMode.WIRELESS_TLS.name })
+                        Text("Wireless Debugging (TLS)")
+                    }
+                    Text(
+                        "Для Android 11 и новее. Соединение шифруется; перед подключением нужно один раз выполнить сопряжение по коду.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 48.dp),
+                    )
                 }
                 if (mode == ConnectionMode.WIRELESS_TLS.name) {
                     OutlinedTextField(pairingPort, { pairingPort = it.filter(Char::isDigit).take(5) }, label = { Text("Порт сопряжения (можно позже)") }, singleLine = true)
-                    Text("Рабочий порт ADB и порт сопряжения — разные. После сохранения нажмите «Сопрячь».", style = MaterialTheme.typography.labelSmall)
-                } else {
-                    Text("Классический ADB over TCP · только в доверенной защищённой сети", style = MaterialTheme.typography.labelSmall)
+                    Text("Порт подключения указывается в поле «ADB-порт». Порт из окна с кодом используется только для сопряжения и обычно отличается.", style = MaterialTheme.typography.labelSmall)
                 }
             }
         },
