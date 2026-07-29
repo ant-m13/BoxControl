@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -147,7 +146,6 @@ fun DeviceListScreen(
                                 if (profile.connectionMode == ConnectionMode.WIRELESS_TLS.name) {
                                     TextButton(onClick = { pairing = profile }) { Text("Сопрячь") }
                                 }
-                                IconButton(onClick = { deleting = profile }) { Icon(Icons.Default.Delete, "Удалить") }
                             }
                             if (active?.id == profile.id && status == ConnectionStatus.AUTHORIZATION_REQUIRED) {
                                 Text("Подтвердите RSA-ключ на экране приставки. Окно ожидания — 60 секунд.", color = MaterialTheme.colorScheme.tertiary)
@@ -160,15 +158,26 @@ fun DeviceListScreen(
     }
 
     if (adding) DeviceDialog(null, { adding = false }) { n, h, p, m, pp -> viewModel.saveDevice(0, n, h, p, m, pp); adding = false }
-    editing?.let { profile -> DeviceDialog(profile, { editing = null }) { n, h, p, m, pp -> viewModel.saveDevice(profile.id, n, h, p, m, pp); editing = null } }
+    editing?.let { profile ->
+        DeviceDialog(
+            profile = profile,
+            onDismiss = { editing = null },
+            onDelete = { editing = null; deleting = profile },
+        ) { n, h, p, m, pp -> viewModel.saveDevice(profile.id, n, h, p, m, pp); editing = null }
+    }
     deleting?.let { profile ->
-        ConfirmDialog("Удалить приставку?", "Профиль «${profile.name}» будет удалён. ADB-ключ останется на телефоне.", onConfirm = { viewModel.deleteDevice(profile) }, onDismiss = { deleting = null })
+        ConfirmDialog("Удалить устройство?", "Профиль «${profile.name}» будет удалён. ADB-ключ останется на телефоне.", onConfirm = { viewModel.deleteDevice(profile) }, onDismiss = { deleting = null })
     }
     pairing?.let { profile -> PairDialog(profile, { pairing = null }) { port, code -> viewModel.pairDevice(profile, port, code); pairing = null } }
 }
 
 @Composable
-private fun DeviceDialog(profile: DeviceProfile?, onDismiss: () -> Unit, onSave: (String, String, Int, String, Int?) -> Unit) {
+private fun DeviceDialog(
+    profile: DeviceProfile?,
+    onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onSave: (String, String, Int, String, Int?) -> Unit,
+) {
     var name by remember { mutableStateOf(profile?.name.orEmpty()) }
     var host by remember { mutableStateOf(profile?.host.orEmpty()) }
     var port by remember { mutableStateOf((profile?.port ?: 5555).toString()) }
@@ -197,7 +206,16 @@ private fun DeviceDialog(profile: DeviceProfile?, onDismiss: () -> Unit, onSave:
             }
         },
         confirmButton = { Button(onClick = { onSave(name, host, port.toIntOrNull() ?: 0, mode, pairingPort.toIntOrNull()) }) { Text("Сохранить") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Удалить устройство", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
     )
 }
 
