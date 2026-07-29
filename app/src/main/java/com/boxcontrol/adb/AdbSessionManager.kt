@@ -1,0 +1,109 @@
+package com.boxcontrol.adb
+
+import com.boxcontrol.data.BoxRepository
+import com.boxcontrol.data.ConnectionStatus
+import com.boxcontrol.data.ConnectionMode
+import com.boxcontrol.data.DeviceProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+
+class AdbSessionManager(
+    private val repository: BoxRepository,
+    private val keys: AdbKeyStore,
+) {
+    private val mutex = Mutex()
+    private var connection: BoxAdbConnection? = null
+    private val _status = MutableStateFlow(ConnectionStatus.DISCONNECTED)
+    private val _activeProfile = MutableStateFlow<DeviceProfile?>(null)
+
+    val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
+    val activeProfile: StateFlow<DeviceProfile?> = _activeProfile.asStateFlow()
+
+    suspend fun connect(profile: DeviceProfile) = mutex.withLock {
+        disconnectInternal()
+        _activeProfile.value = profile
+        _status.value = ConnectionStatus.CONNECTING
+        try {
+            connection = if (profile.connectionMode == ConnectionMode.WIRELESS_TLS.name) {
+                connectWirelessWithRetry(profile.host, profile.port)
+            } else {
+                AdbConnection.connectWithRetry(profile.host, profile.port, keys) {
+                    _status.value = ConnectionStatus.AUTHORIZATION_REQUIRED
+                }
+            }
+            _status.value = ConnectionStatus.ONLINE
+            repository.markConnected(profile)
+            repository.log(profile.id, "Подключение", "${profile.host}:${profile.port}", true)
+        } catch (error: Throwable) {
+            _status.value = when (error) {
+                is AdbException.HostUnreachable -> ConnectionStatus.UNREACHABLE
+                is AdbException.PortClosed -> ConnectionStatus.WRONG_PORT
+                else -> ConnectionStatus.ADB_ERROR
+            }
+            repository.log(profile.id, "Подключение", error.message ?: error.javaClass.simpleName, false)
+            throw error
+        }
+    }
+
+    suspend fun disconnect() = mutex.withLock { disconnectInternal() }
+
+    suspend fun pair(profile: DeviceProfile, pairingPort: Int, code: String) = mutex.withLock {
+        _status.value = ConnectionStatus.CONNECTING
+        try {
+            val success = WirelessAdbManager(keys).pairDevice(profile.host, pairingPort, code)
+            if (!success) throw AdbException.Protocol("сопряжение отклонено")
+            repository.saveDevice(profile.copy(connectionMode = ConnectionMode.WIRELESS_TLS.name, pairingPort = pairingPort))
+            repository.log(profile.id, "Wireless pairing", "${profile.host}:$pairingPort", true)
+            _status.value = ConnectionStatus.DISCONNECTED
+        } catch (error: Throwable) {
+            _status.value = ConnectionStatus.ADB_ERROR
+            repository.log(profile.id, "Wireless pairing", error.message ?: "Ошибка", false)
+            throw error
+        }
+    }
+
+    private fun disconnectInternal() {
+        connection?.close()
+        connection = null
+        _activeProfile.value = null
+        _status.value = ConnectionStatus.DISCONNECTED
+    }
+
+    private suspend fun connectWirelessWithRetry(host: String, port: Int): BoxAdbConnection {
+        var last: Throwable? = null
+        for (delayMs in listOf(0L, 1_000L, 2_000L, 5_000L)) {
+            if (delayMs > 0) delay(delayMs)
+            try {
+                return WirelessAdbConnection.connect(host, port, keys)
+            } catch (error: Throwable) {
+                last = error
+            }
+        }
+        throw last ?: AdbException.ConnectionLost()
+    }
+
+    fun requireConnection(): BoxAdbConnection = connection?.takeIf { it.isConnected }
+        ?: throw AdbException.ConnectionLost()
+
+    suspend fun <T> operation(name: String, block: suspend (BoxAdbConnection) -> T): T {
+        val profile = _activeProfile.value
+        val previous = _status.value
+        _status.value = ConnectionStatus.BUSY
+        return try {
+            withContext(Dispatchers.IO) { block(requireConnection()) }.also {
+                repository.log(profile?.id, name, "Выполнено", true)
+            }
+        } catch (error: Throwable) {
+            repository.log(profile?.id, name, error.message ?: error.javaClass.simpleName, false)
+            throw error
+        } finally {
+            if (_status.value == ConnectionStatus.BUSY) _status.value = previous
+        }
+    }
+}

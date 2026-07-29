@@ -1,0 +1,120 @@
+package com.boxcontrol.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+
+private object Route {
+    const val DEVICES = "devices"
+    const val DASHBOARD = "dashboard"
+    const val APPS = "apps"
+    const val FILES = "files"
+    const val REMOTE = "remote"
+    const val DIAGNOSTICS = "diagnostics"
+    const val HISTORY = "history"
+    const val SECURITY = "security"
+    const val CONSOLE = "console"
+}
+
+@Composable
+fun BoxControlApp(viewModel: BoxControlViewModel) {
+    val nav = rememberNavController()
+    val snackbar = remember { SnackbarHostState() }
+    var technicalDetails by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            val result = snackbar.showSnackbar(
+                message = event.message,
+                actionLabel = if (event.technicalDetails != null) "Подробнее" else null,
+                withDismissAction = true,
+            )
+            if (result == SnackbarResult.ActionPerformed) technicalDetails = event.technicalDetails
+        }
+    }
+
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            NavHost(navController = nav, startDestination = Route.DEVICES) {
+                composable(Route.DEVICES) {
+                    DeviceListScreen(
+                        viewModel = viewModel,
+                        onDashboard = { nav.navigate(Route.DASHBOARD) },
+                        onHistory = { nav.navigate(Route.HISTORY) },
+                        onSecurity = { nav.navigate(Route.SECURITY) },
+                        onConsole = { nav.navigate(Route.CONSOLE) },
+                    )
+                }
+                composable(Route.DASHBOARD) {
+                    DashboardScreen(
+                        viewModel,
+                        onBack = { nav.popBackStack(Route.DEVICES, false) },
+                        onApps = { nav.navigate(Route.APPS) },
+                        onFiles = { nav.navigate(Route.FILES) },
+                        onRemote = { nav.navigate(Route.REMOTE) },
+                        onDiagnostics = { nav.navigate(Route.DIAGNOSTICS) },
+                    )
+                }
+                composable(Route.APPS) { ScreenFrame("Приложения", nav) { AppsScreen(viewModel) } }
+                composable(Route.FILES) { ScreenFrame("Файлы", nav) { FilesScreen(viewModel) } }
+                composable(Route.REMOTE) { ScreenFrame("Пульт", nav) { RemoteScreen(viewModel) } }
+                composable(Route.DIAGNOSTICS) { ScreenFrame("Диагностика", nav) { DiagnosticsScreen(viewModel) } }
+                composable(Route.HISTORY) { ScreenFrame("История", nav) { HistoryScreen(viewModel) } }
+                composable(Route.SECURITY) { ScreenFrame("ADB-ключ", nav) { SecurityScreen(viewModel) } }
+                composable(Route.CONSOLE) { ScreenFrame("Консоль ADB", nav) { DeveloperConsoleScreen(viewModel) } }
+            }
+        }
+    }
+    technicalDetails?.let { details ->
+        AlertDialog(
+            onDismissRequest = { technicalDetails = null },
+            title = { Text("Технические подробности") },
+            text = { Text(details, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { technicalDetails = null }) { Text("Закрыть") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScreenFrame(title: String, nav: NavHostController, content: @Composable () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    IconButton(onClick = { nav.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад")
+                    }
+                }
+            )
+        }
+    ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) { content() } }
+}

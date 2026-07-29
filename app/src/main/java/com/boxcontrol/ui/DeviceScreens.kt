@@ -1,0 +1,294 @@
+package com.boxcontrol.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.SettingsRemote
+import androidx.compose.material.icons.filled.Troubleshoot
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.boxcontrol.data.ConnectionStatus
+import com.boxcontrol.data.DeviceProfile
+import com.boxcontrol.data.ConnectionMode
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DeviceListScreen(
+    viewModel: BoxControlViewModel,
+    onDashboard: () -> Unit,
+    onHistory: () -> Unit,
+    onSecurity: () -> Unit,
+    onConsole: () -> Unit,
+) {
+    val devices by viewModel.devices.collectAsState()
+    val status by viewModel.status.collectAsState()
+    val active by viewModel.activeProfile.collectAsState()
+    val developerMode by viewModel.developerMode.collectAsState()
+    var editing by remember { mutableStateOf<DeviceProfile?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<DeviceProfile?>(null) }
+    var pairing by remember { mutableStateOf<DeviceProfile?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Box Control", fontWeight = FontWeight.SemiBold)
+                        Text("Приставки по IP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onHistory) { Icon(Icons.Default.History, "История") }
+                    IconButton(onClick = onSecurity) { Icon(Icons.Default.Key, "ADB-ключ") }
+                    if (developerMode) IconButton(onClick = onConsole) { Icon(Icons.Default.Terminal, "Консоль") }
+                },
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Добавить") })
+        },
+    ) { padding ->
+        if (devices.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Default.Router, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(16.dp))
+                Text("Добавьте первую приставку", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Телефон должен иметь сетевой доступ к IP-адресу приставки, а на ней должен быть включён ADB по сети.",
+                    modifier = Modifier.padding(top = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(devices, key = { it.id }) { profile ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.name, style = MaterialTheme.typography.titleLarge)
+                                    Text("${profile.host}:${profile.port}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (profile.connectionMode == ConnectionMode.WIRELESS_TLS.name) "Wireless Debugging · TLS" else "Классический ADB over TCP", style = MaterialTheme.typography.labelSmall)
+                                }
+                                if (active?.id == profile.id) StatusPill(status)
+                            }
+                            profile.lastConnectedAt?.let {
+                                Text("Последнее подключение: ${DateFormat.getDateTimeInstance().format(Date(it))}", style = MaterialTheme.typography.labelMedium)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (active?.id == profile.id && status == ConnectionStatus.ONLINE) {
+                                    Button(onClick = onDashboard) { Text("Открыть") }
+                                    OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Отключить") }
+                                } else {
+                                    Button(
+                                        enabled = status != ConnectionStatus.CONNECTING && status != ConnectionStatus.AUTHORIZATION_REQUIRED,
+                                        onClick = { viewModel.connect(profile, onDashboard) }
+                                    ) { Text("Подключить") }
+                                }
+                                IconButton(onClick = { editing = profile }) { Icon(Icons.Default.MoreVert, "Изменить") }
+                                if (profile.connectionMode == ConnectionMode.WIRELESS_TLS.name) {
+                                    TextButton(onClick = { pairing = profile }) { Text("Сопрячь") }
+                                }
+                                IconButton(onClick = { deleting = profile }) { Icon(Icons.Default.Delete, "Удалить") }
+                            }
+                            if (active?.id == profile.id && status == ConnectionStatus.AUTHORIZATION_REQUIRED) {
+                                Text("Подтвердите RSA-ключ на экране приставки. Окно ожидания — 60 секунд.", color = MaterialTheme.colorScheme.tertiary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (adding) DeviceDialog(null, { adding = false }) { n, h, p, m, pp -> viewModel.saveDevice(0, n, h, p, m, pp); adding = false }
+    editing?.let { profile -> DeviceDialog(profile, { editing = null }) { n, h, p, m, pp -> viewModel.saveDevice(profile.id, n, h, p, m, pp); editing = null } }
+    deleting?.let { profile ->
+        ConfirmDialog("Удалить приставку?", "Профиль «${profile.name}» будет удалён. ADB-ключ останется на телефоне.", onConfirm = { viewModel.deleteDevice(profile) }, onDismiss = { deleting = null })
+    }
+    pairing?.let { profile -> PairDialog(profile, { pairing = null }) { port, code -> viewModel.pairDevice(profile, port, code); pairing = null } }
+}
+
+@Composable
+private fun DeviceDialog(profile: DeviceProfile?, onDismiss: () -> Unit, onSave: (String, String, Int, String, Int?) -> Unit) {
+    var name by remember { mutableStateOf(profile?.name.orEmpty()) }
+    var host by remember { mutableStateOf(profile?.host.orEmpty()) }
+    var port by remember { mutableStateOf((profile?.port ?: 5555).toString()) }
+    var mode by remember { mutableStateOf(profile?.connectionMode ?: ConnectionMode.CLASSIC_TCP.name) }
+    var pairingPort by remember { mutableStateOf(profile?.pairingPort?.toString().orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (profile == null) "Новая приставка" else "Параметры приставки") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+                OutlinedTextField(host, { host = it }, label = { Text("IPv4 или IPv6") }, singleLine = true)
+                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("ADB-порт") }, singleLine = true)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    RadioButton(selected = mode == ConnectionMode.CLASSIC_TCP.name, onClick = { mode = ConnectionMode.CLASSIC_TCP.name })
+                    Text("ADB over TCP")
+                    RadioButton(selected = mode == ConnectionMode.WIRELESS_TLS.name, onClick = { mode = ConnectionMode.WIRELESS_TLS.name })
+                    Text("Wireless TLS")
+                }
+                if (mode == ConnectionMode.WIRELESS_TLS.name) {
+                    OutlinedTextField(pairingPort, { pairingPort = it.filter(Char::isDigit).take(5) }, label = { Text("Порт сопряжения (можно позже)") }, singleLine = true)
+                    Text("Рабочий порт ADB и порт сопряжения — разные. После сохранения нажмите «Сопрячь».", style = MaterialTheme.typography.labelSmall)
+                } else {
+                    Text("Классический ADB over TCP · только в доверенной защищённой сети", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(name, host, port.toIntOrNull() ?: 0, mode, pairingPort.toIntOrNull()) }) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun PairDialog(profile: DeviceProfile, onDismiss: () -> Unit, onPair: (Int, String) -> Unit) {
+    var port by remember { mutableStateOf(profile.pairingPort?.toString().orEmpty()) }
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wireless Debugging pairing") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("На приставке откройте «Беспроводная отладка → Сопряжение с помощью кода» и не закрывайте окно до завершения.")
+                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Порт сопряжения") }, singleLine = true)
+                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("Шестизначный код") }, singleLine = true)
+            }
+        },
+        confirmButton = { Button(onClick = { onPair(port.toIntOrNull() ?: 0, code) }, enabled = code.length == 6) { Text("Сопрячь") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DashboardScreen(
+    viewModel: BoxControlViewModel,
+    onBack: () -> Unit,
+    onApps: () -> Unit,
+    onFiles: () -> Unit,
+    onRemote: () -> Unit,
+    onDiagnostics: () -> Unit,
+) {
+    val profile by viewModel.activeProfile.collectAsState()
+    val status by viewModel.status.collectAsState()
+    val summary by viewModel.summary.collectAsState()
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (viewModel.status.value == ConnectionStatus.ONLINE) viewModel.refreshSummary()
+            delay(5_000)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Column { Text(profile?.name ?: "Приставка"); Text(profile?.let { "${it.host}:${it.port}" }.orEmpty(), style = MaterialTheme.typography.labelMedium) } },
+                actions = {
+                    StatusPill(status)
+                    IconButton(onClick = { viewModel.refreshSummary() }) { Icon(Icons.Default.Refresh, "Обновить") }
+                    IconButton(onClick = { viewModel.disconnect(); onBack() }) { Icon(Icons.Default.PowerSettingsNew, "Отключить") }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InfoCard("Устройство", "${summary.manufacturer} ${summary.model}", Modifier.weight(1f))
+                    InfoCard("Android", "${summary.androidVersion} · API ${summary.apiLevel}", Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InfoCard("Время работы", summary.uptime, Modifier.weight(1f))
+                    InfoCard("Активная программа", summary.currentApp, Modifier.weight(1f))
+                }
+            }
+            item { InfoCard("Хранилище /data", summary.storage, Modifier.fillMaxWidth()) }
+            item { InfoCard("Оперативная память", summary.memory, Modifier.fillMaxWidth()) }
+            item { Text("Управление", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DashboardButton("Приложения", Icons.Default.Apps, onApps, Modifier.weight(1f))
+                    DashboardButton("Файлы", Icons.Default.Folder, onFiles, Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DashboardButton("Пульт", Icons.Default.SettingsRemote, onRemote, Modifier.weight(1f))
+                    DashboardButton("Диагностика", Icons.Default.Troubleshoot, onDiagnostics, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    FilledTonalButton(onClick = onClick, modifier = modifier.height(72.dp)) {
+        Icon(icon, null)
+        Text(text, modifier = Modifier.padding(start = 8.dp))
+    }
+}

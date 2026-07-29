@@ -1,0 +1,70 @@
+package com.boxcontrol.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.boxcontrol.data.ConnectionStatus
+
+@Composable
+fun StatusPill(status: ConnectionStatus) {
+    val (text, color) = when (status) {
+        ConnectionStatus.DISCONNECTED -> "Не подключена" to MaterialTheme.colorScheme.outline
+        ConnectionStatus.CONNECTING -> "Подключение…" to MaterialTheme.colorScheme.tertiary
+        ConnectionStatus.AUTHORIZATION_REQUIRED -> "Подтвердите ключ" to MaterialTheme.colorScheme.tertiary
+        ConnectionStatus.ONLINE -> "Онлайн" to MaterialTheme.colorScheme.primary
+        ConnectionStatus.UNREACHABLE -> "Недоступна" to MaterialTheme.colorScheme.error
+        ConnectionStatus.WRONG_PORT -> "Порт закрыт" to MaterialTheme.colorScheme.error
+        ConnectionStatus.ADB_ERROR -> "Ошибка ADB" to MaterialTheme.colorScheme.error
+        ConnectionStatus.BUSY -> "Команда выполняется" to MaterialTheme.colorScheme.secondary
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = color.copy(alpha = .13f)), shape = RoundedCornerShape(50)) {
+        Text(text, color = color, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+    }
+}
+
+@Composable
+fun InfoCard(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    destructive: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            Button(onClick = { onConfirm(); onDismiss() }) {
+                Text(if (destructive) "Подтвердить" else "Продолжить")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+

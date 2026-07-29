@@ -1,0 +1,7 @@
+-keep class com.boxcontrol.data.** { *; }
+-keepattributes *Annotation*
+-keep class io.github.muntashirakon.adb.** { *; }
+-keep class org.conscrypt.** { *; }
+-keep class io.github.muntashirakon.spake2.** { *; }
+-dontwarn com.android.org.conscrypt.SSLParametersImpl
+-dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl
