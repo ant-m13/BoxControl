@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.InetAddress
 
 data class UiEvent(val message: String, val technicalDetails: String? = null)
 
@@ -78,17 +79,32 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     private val _keyFingerprint = MutableStateFlow("—")
     val keyFingerprint = _keyFingerprint.asStateFlow()
 
-    fun saveDevice(id: Long, name: String, host: String, port: Int, mode: String = "CLASSIC_TCP", pairingPort: Int? = null) = viewModelScope.launch {
+    fun saveDevice(
+        id: Long,
+        name: String,
+        host: String,
+        port: Int,
+        mode: String = "CLASSIC_TCP",
+        pairingPort: Int? = null,
+        onSaved: () -> Unit = {},
+    ) = viewModelScope.launch {
         runCatching {
-            require(name.isNotBlank()) { "Укажите название" }
             require(host.isNotBlank() && host.none(Char::isWhitespace)) { "Проверьте IP-адрес" }
             require(port in 1..65535) { "Порт должен быть от 1 до 65535" }
+            val normalizedHost = host.trim()
+            val resolvedName = name.trim().ifBlank { automaticDeviceName(normalizedHost) }
             val existing = if (id == 0L) null else repository.findDevice(id)
             repository.saveDevice(
-                (existing ?: DeviceProfile(name = name.trim(), host = host.trim(), port = port))
-                    .copy(name = name.trim(), host = host.trim(), port = port, connectionMode = mode, pairingPort = pairingPort)
+                (existing ?: DeviceProfile(name = resolvedName, host = normalizedHost, port = port))
+                    .copy(name = resolvedName, host = normalizedHost, port = port, connectionMode = mode, pairingPort = pairingPort)
             )
-        }.onFailure(::error)
+        }.onSuccess { onSaved() }.onFailure(::error)
+    }
+
+    private suspend fun automaticDeviceName(host: String): String = withContext(Dispatchers.IO) {
+        val networkName = runCatching { InetAddress.getByName(host).canonicalHostName.trimEnd('.') }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.equals(host, ignoreCase = true) }
+        networkName ?: "Устройство $host"
     }
 
     fun pairDevice(profile: DeviceProfile, pairingPort: Int, code: String) = viewModelScope.launch {

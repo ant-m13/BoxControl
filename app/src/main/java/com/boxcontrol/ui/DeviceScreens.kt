@@ -159,13 +159,15 @@ fun DeviceListScreen(
         }
     }
 
-    if (adding) DeviceDialog(null, { adding = false }) { n, h, p, m, pp -> viewModel.saveDevice(0, n, h, p, m, pp); adding = false }
+    if (adding) DeviceDialog(null, { adding = false }) { n, h, p, m, pp ->
+        viewModel.saveDevice(0, n, h, p, m, pp) { adding = false }
+    }
     editing?.let { profile ->
         DeviceDialog(
             profile = profile,
             onDismiss = { editing = null },
             onDelete = { editing = null; deleting = profile },
-        ) { n, h, p, m, pp -> viewModel.saveDevice(profile.id, n, h, p, m, pp); editing = null }
+        ) { n, h, p, m, pp -> viewModel.saveDevice(profile.id, n, h, p, m, pp) { editing = null } }
     }
     deleting?.let { profile ->
         ConfirmDialog("Удалить устройство?", "Профиль «${profile.name}» будет удалён. ADB-ключ останется на телефоне.", onConfirm = { viewModel.deleteDevice(profile) }, onDismiss = { deleting = null })
@@ -193,7 +195,13 @@ private fun DeviceDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+                OutlinedTextField(
+                    name,
+                    { name = it },
+                    label = { Text("Название (необязательно)") },
+                    supportingText = { Text("Если оставить пустым, приложение попробует определить сетевое имя.") },
+                    singleLine = true,
+                )
                 OutlinedTextField(host, { host = it }, label = { Text("IPv4 или IPv6") }, singleLine = true)
                 OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("ADB-порт") }, singleLine = true)
                 Text("Режим подключения", style = MaterialTheme.typography.titleSmall)
