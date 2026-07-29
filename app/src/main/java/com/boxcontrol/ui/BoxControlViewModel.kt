@@ -70,7 +70,7 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     val developerMode = _developerMode.asStateFlow()
     private val _consoleOutput = MutableStateFlow<List<String>>(emptyList())
     val consoleOutput = _consoleOutput.asStateFlow()
-    private val _keyFingerprint = MutableStateFlow(readKeyFingerprint())
+    private val _keyFingerprint = MutableStateFlow("—")
     val keyFingerprint = _keyFingerprint.asStateFlow()
 
     fun saveDevice(id: Long, name: String, host: String, port: Int, mode: String = "CLASSIC_TCP", pairingPort: Int? = null) = viewModelScope.launch {
@@ -314,6 +314,10 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun readKeyFingerprint(): String =
         runCatching { app.container.keyStore.fingerprint() }.getOrDefault("—")
+
+    fun loadKeyFingerprint() = viewModelScope.launch {
+        _keyFingerprint.value = withContext(Dispatchers.IO) { readKeyFingerprint() }
+    }
 
     fun setLargeFileThresholdMb(value: Int) {
         val safe = value.coerceIn(1, 100_000)

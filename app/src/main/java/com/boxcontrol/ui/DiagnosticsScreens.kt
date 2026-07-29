@@ -215,6 +215,7 @@ fun SecurityScreen(viewModel: BoxControlViewModel) {
     val developerMode by viewModel.developerMode.collectAsState()
     var thresholdText by remember(threshold) { mutableStateOf(threshold.toString()) }
     var delete by remember { mutableStateOf(false) }
+    LaunchedEffect(viewModel) { viewModel.loadKeyFingerprint() }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Отпечаток RSA-ключа", style = MaterialTheme.typography.titleMedium)
         Text(fingerprint, fontFamily = FontFamily.Monospace)
