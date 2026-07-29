@@ -1,4 +1,8 @@
-# Box Control
+<p align="center">
+  <img src="branding/box-control-icon.svg" width="128" alt="Box Control" />
+</p>
+
+<h1 align="center">Box Control</h1>
 
 Android-приложение для прямого управления Android TV / Google TV / Android Box через системный `adbd` по IP-адресу. Облачного сервера и агента на приставке нет.
 
@@ -27,7 +31,7 @@ Android-приложение для прямого управления Android 
 ## Быстрый старт
 
 1. Выполните настройку приставки по [инструкции](docs/DEVICE_SETUP.md).
-2. Соберите проект по [инструкции сборки](docs/BUILD.md) или установите готовый `artifacts/Box-Control-1.1.0.apk`.
+2. Соберите проект по [инструкции сборки](docs/BUILD.md) или установите готовый `artifacts/Box-Control-0.0.1-alpha-debug.apk`.
 3. Убедитесь, что телефон имеет сетевой доступ к приставке, затем добавьте её IP-адрес и ADB-порт.
 4. При первом подключении подтвердите RSA-ключ на экране приставки.
 

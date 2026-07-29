@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 108 108" role="img" aria-labelledby="title desc">
+  <title id="title">Box Control mark</title>
+  <desc id="desc">The transparent Box Control brand mark.</desc>
+  <defs>
+    <mask id="dpad-cutout">
+      <rect width="108" height="108" fill="#fff"/>
+      <path fill="#000" d="m54 44 6 7H48ZM36 56l7-6v12Zm36 0-7-6v12ZM54 69l-6-7h12Z"/>
+    </mask>
+  </defs>
+  <path fill="#315DA8" mask="url(#dpad-cutout)" d="M34 39h40c5.52 0 10 4.48 10 10v15c0 5.52-4.48 10-10 10H34c-5.52 0-10-4.48-10-10V49c0-5.52 4.48-10 10-10Z"/>
+  <path fill="#315DA8" d="M42 78h24a4 4 0 0 1 0 8H42a4 4 0 0 1 0-8Z"/>
+  <g fill="none" stroke="#45C7C0" stroke-linecap="round" stroke-width="4">
+    <path d="M40 25c7.73-7.73 20.27-7.73 28 0"/>
+    <path d="M46 31c4.42-4.42 11.58-4.42 16 0"/>
+  </g>
+  <circle cx="54" cy="34.5" r="2.5" fill="#45C7C0"/>
+</svg>
