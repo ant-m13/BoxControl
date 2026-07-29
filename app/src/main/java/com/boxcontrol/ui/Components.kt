@@ -15,13 +15,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.boxcontrol.data.ConnectionStatus
 
 @Composable
-fun StatusPill(status: ConnectionStatus) {
+fun StatusPill(status: ConnectionStatus, onClick: (() -> Unit)? = null) {
     val (text, color) = when (status) {
         ConnectionStatus.DISCONNECTED -> "Не подключена" to MaterialTheme.colorScheme.outline
         ConnectionStatus.CONNECTING -> "Подключение…" to MaterialTheme.colorScheme.tertiary
@@ -32,8 +38,42 @@ fun StatusPill(status: ConnectionStatus) {
         ConnectionStatus.ADB_ERROR -> "Ошибка ADB" to MaterialTheme.colorScheme.error
         ConnectionStatus.BUSY -> "Команда выполняется" to MaterialTheme.colorScheme.secondary
     }
-    Card(colors = CardDefaults.cardColors(containerColor = color.copy(alpha = .13f)), shape = RoundedCornerShape(50)) {
+    val content: @Composable () -> Unit = {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+    }
+    if (onClick == null) {
+        Card(colors = CardDefaults.cardColors(containerColor = color.copy(alpha = .13f)), shape = RoundedCornerShape(50)) { content() }
+    } else {
+        Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = color.copy(alpha = .13f)), shape = RoundedCornerShape(50)) { content() }
+    }
+}
+
+@Composable
+fun OperationStatus(viewModel: BoxControlViewModel) {
+    val status by viewModel.status.collectAsState()
+    val operation by viewModel.activeOperation.collectAsState()
+    var showDetails by remember { mutableStateOf(false) }
+    LaunchedEffect(operation?.id) {
+        if (operation == null) showDetails = false
+    }
+    StatusPill(
+        status = status,
+        onClick = if (status == ConnectionStatus.BUSY && operation != null) ({ showDetails = true }) else null,
+    )
+    if (showDetails && operation != null) {
+        AlertDialog(
+            onDismissRequest = { showDetails = false },
+            title = { Text("Выполняется операция") },
+            text = {
+                Text("${operation!!.name}\n\nОперацию можно отменить. Текущее ADB-соединение будет закрыто, чтобы остановить команду без ожидания тайм-аута.")
+            },
+            confirmButton = {
+                Button(onClick = { viewModel.cancelActiveOperation(); showDetails = false }) {
+                    Text("Отменить операцию")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showDetails = false }) { Text("Закрыть") } },
+        )
     }
 }
 
@@ -67,4 +107,3 @@ fun ConfirmDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }
-

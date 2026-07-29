@@ -58,6 +58,7 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     private val _connectionInProgress = MutableStateFlow(false)
     val connectionInProgress = _connectionInProgress.asStateFlow()
     private var connectionJob: Job? = null
+    val activeOperation = sessions.activeOperation
     private val _networkScan = MutableStateFlow(NetworkScanState())
     val networkScan = _networkScan.asStateFlow()
     private var networkScanJob: Job? = null
@@ -182,6 +183,8 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
         networkScanJob?.cancel()
         _networkScan.value = NetworkScanState()
     }
+
+    fun cancelActiveOperation() = sessions.cancelActiveOperation()
 
     fun disconnect() = viewModelScope.launch { sessions.disconnect() }
 
@@ -414,7 +417,7 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     fun runDeveloperCommand(command: String) = viewModelScope.launch {
         if (!_developerMode.value || command.isBlank()) return@launch
         _consoleOutput.value += "$ ${command.take(500)}"
-        val result = operation("Консоль разработчика") { it.shell(command, 30_000) }
+        val result = operation("Команда: ${command.take(60)}") { it.shell(command, 30_000) }
         if (result != null) _consoleOutput.value += result.take(40_000)
     }
 

@@ -130,7 +130,7 @@ fun DeviceListScreen(
                                     Text("${profile.host}:${profile.port}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(if (profile.connectionMode == ConnectionMode.WIRELESS_TLS.name) "Wireless Debugging · TLS" else "Классический ADB over TCP", style = MaterialTheme.typography.labelSmall)
                                 }
-                                if (active?.id == profile.id) StatusPill(status)
+                                if (active?.id == profile.id) OperationStatus(viewModel)
                             }
                             profile.lastConnectedAt?.let {
                                 Text("Последнее подключение: ${DateFormat.getDateTimeInstance().format(Date(it))}", style = MaterialTheme.typography.labelMedium)
@@ -329,7 +329,7 @@ fun DashboardScreen(
             TopAppBar(
                 title = { Column { Text(profile?.name ?: "Устройство"); Text(profile?.let { "${it.host}:${it.port}" }.orEmpty(), style = MaterialTheme.typography.labelMedium) } },
                 actions = {
-                    StatusPill(status)
+                    OperationStatus(viewModel)
                     IconButton(onClick = { viewModel.refreshSummary() }) { Icon(Icons.Default.Refresh, "Обновить") }
                     IconButton(onClick = { viewModel.disconnect(); onBack() }) { Icon(Icons.Default.PowerSettingsNew, "Отключить") }
                 },

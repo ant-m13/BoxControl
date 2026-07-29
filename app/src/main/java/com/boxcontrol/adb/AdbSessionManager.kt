@@ -6,6 +6,8 @@ import com.boxcontrol.data.ConnectionMode
 import com.boxcontrol.data.DeviceProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
+
+data class ActiveOperation(
+    val id: Long,
+    val name: String,
+    val startedAt: Long = System.currentTimeMillis(),
+)
+
+private data class OperationHandle(val operation: ActiveOperation, val job: Job?)
 
 class ConnectionAttempt {
     private val cancelled = AtomicBoolean(false)
@@ -44,13 +55,17 @@ class AdbSessionManager(
     private val keys: AdbKeyStore,
 ) {
     private val mutex = Mutex()
-    private var connection: BoxAdbConnection? = null
+    @Volatile private var connection: BoxAdbConnection? = null
     private val connectionAttempt = AtomicReference<ConnectionAttempt?>(null)
+    private val operationIds = AtomicLong(0)
+    private val operations = linkedMapOf<Long, OperationHandle>()
     private val _status = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val _activeProfile = MutableStateFlow<DeviceProfile?>(null)
+    private val _activeOperation = MutableStateFlow<ActiveOperation?>(null)
 
     val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
     val activeProfile: StateFlow<DeviceProfile?> = _activeProfile.asStateFlow()
+    val activeOperation: StateFlow<ActiveOperation?> = _activeOperation.asStateFlow()
 
     suspend fun connect(profile: DeviceProfile) = mutex.withLock {
         val attempt = ConnectionAttempt()
@@ -134,7 +149,12 @@ class AdbSessionManager(
 
     suspend fun <T> operation(name: String, block: suspend (BoxAdbConnection) -> T): T {
         val profile = _activeProfile.value
-        val previous = _status.value
+        val operation = ActiveOperation(operationIds.incrementAndGet(), name)
+        val operationJob = currentCoroutineContext()[Job]
+        synchronized(operations) {
+            operations[operation.id] = OperationHandle(operation, operationJob)
+            _activeOperation.value = operation
+        }
         _status.value = ConnectionStatus.BUSY
         return try {
             withContext(Dispatchers.IO) { block(requireConnection()) }.also {
@@ -144,7 +164,25 @@ class AdbSessionManager(
             repository.log(profile?.id, name, error.message ?: error.javaClass.simpleName, false)
             throw error
         } finally {
-            if (_status.value == ConnectionStatus.BUSY) _status.value = previous
+            val next = synchronized(operations) {
+                operations.remove(operation.id)
+                operations.values.lastOrNull()?.operation.also { _activeOperation.value = it }
+            }
+            if (_status.value == ConnectionStatus.BUSY) {
+                _status.value = when {
+                    next != null -> ConnectionStatus.BUSY
+                    connection?.isConnected == true -> ConnectionStatus.ONLINE
+                    else -> ConnectionStatus.DISCONNECTED
+                }
+            }
         }
+    }
+
+    fun cancelActiveOperation() {
+        val handle = synchronized(operations) {
+            _activeOperation.value?.id?.let(operations::get)
+        } ?: return
+        handle.job?.cancel(CancellationException("Операция отменена пользователем"))
+        disconnectInternal()
     }
 }

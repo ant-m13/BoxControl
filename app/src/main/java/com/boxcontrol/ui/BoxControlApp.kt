@@ -86,13 +86,13 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
                         onDiagnostics = { nav.navigate(Route.DIAGNOSTICS) },
                     )
                 }
-                composable(Route.APPS) { ScreenFrame("Приложения", nav) { AppsScreen(viewModel) } }
-                composable(Route.FILES) { ScreenFrame("Файлы", nav) { FilesScreen(viewModel) } }
-                composable(Route.REMOTE) { ScreenFrame("Пульт", nav) { RemoteScreen(viewModel) } }
-                composable(Route.DIAGNOSTICS) { ScreenFrame("Диагностика", nav) { DiagnosticsScreen(viewModel) } }
-                composable(Route.HISTORY) { ScreenFrame("История", nav) { HistoryScreen(viewModel) } }
-                composable(Route.SECURITY) { ScreenFrame("ADB-ключ", nav) { SecurityScreen(viewModel) } }
-                composable(Route.CONSOLE) { ScreenFrame("Консоль ADB", nav) { DeveloperConsoleScreen(viewModel) } }
+                composable(Route.APPS) { ScreenFrame("Приложения", nav, viewModel) { AppsScreen(viewModel) } }
+                composable(Route.FILES) { ScreenFrame("Файлы", nav, viewModel) { FilesScreen(viewModel) } }
+                composable(Route.REMOTE) { ScreenFrame("Пульт", nav, viewModel) { RemoteScreen(viewModel) } }
+                composable(Route.DIAGNOSTICS) { ScreenFrame("Диагностика", nav, viewModel) { DiagnosticsScreen(viewModel) } }
+                composable(Route.HISTORY) { ScreenFrame("История", nav, viewModel) { HistoryScreen(viewModel) } }
+                composable(Route.SECURITY) { ScreenFrame("ADB-ключ", nav, viewModel) { SecurityScreen(viewModel) } }
+                composable(Route.CONSOLE) { ScreenFrame("Консоль ADB", nav, viewModel) { DeveloperConsoleScreen(viewModel) } }
             }
         }
     }
@@ -117,7 +117,7 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ScreenFrame(title: String, nav: NavHostController, content: @Composable () -> Unit) {
+private fun ScreenFrame(title: String, nav: NavHostController, viewModel: BoxControlViewModel, content: @Composable () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -126,7 +126,8 @@ private fun ScreenFrame(title: String, nav: NavHostController, content: @Composa
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад")
                     }
-                }
+                },
+                actions = { OperationStatus(viewModel) },
             )
         }
     ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) { content() } }
