@@ -5,6 +5,7 @@ package io.github.antm13.boxcontrol.ui
 import android.app.Application
 import android.content.ContentResolver
 import android.net.Uri
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.antm13.boxcontrol.BoxControlApplication
@@ -421,12 +422,12 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setLargeFileThresholdMb(value: Int) {
         val safe = value.coerceIn(1, 100_000)
-        preferences.edit().putInt("large_file_threshold_mb", safe).apply()
+        preferences.edit { putInt("large_file_threshold_mb", safe) }
         _largeFileThresholdMb.value = safe
     }
 
     fun setDeveloperMode(enabled: Boolean) {
-        preferences.edit().putBoolean("developer_mode", enabled).apply()
+        preferences.edit { putBoolean("developer_mode", enabled) }
         _developerMode.value = enabled
         if (!enabled) _consoleOutput.value = emptyList()
     }

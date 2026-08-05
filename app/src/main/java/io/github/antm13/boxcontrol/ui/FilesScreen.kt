@@ -1,3 +1,5 @@
+@file:Suppress("SdCardPath")
+
 package io.github.antm13.boxcontrol.ui
 
 import android.Manifest
