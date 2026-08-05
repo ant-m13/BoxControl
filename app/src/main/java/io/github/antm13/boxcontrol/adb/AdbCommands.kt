@@ -155,7 +155,11 @@ class AdbCommands(private val connection: BoxAdbConnection) {
                 }
                 output.toByteArray()
             }.also { image ->
-                if (!image.isPng()) throw AdbException.Protocol("приставка вернула не PNG-изображение")
+                val pixels = image.pngPixelsOrNull()
+                    ?: throw AdbException.Protocol("приставка вернула некорректное PNG-изображение")
+                if (pixels > MAX_SCREENSHOT_PIXELS) {
+                    throw AdbException.Protocol("разрешение скриншота превышает безопасный предел")
+                }
             }
         } finally {
             stream.close()
@@ -244,6 +248,7 @@ class AdbCommands(private val connection: BoxAdbConnection) {
     private companion object {
         const val SCREENSHOT_TIMEOUT_MS = 30_000L
         const val MAX_SCREENSHOT_BYTES = 64L * 1024 * 1024
+        const val MAX_SCREENSHOT_PIXELS = 12_000_000L
         val PROPERTY_PATTERN = Regex("^\\[([^]]+)]\\: \\[(.*)]$")
         val DIAGNOSTIC_PROPERTIES = setOf(
             "ro.product.manufacturer", "ro.product.model", "ro.build.version.release",
@@ -252,7 +257,8 @@ class AdbCommands(private val connection: BoxAdbConnection) {
     }
 }
 
-private fun ByteArray.isPng(): Boolean = size >= 8 &&
+private fun ByteArray.pngPixelsOrNull(): Long? {
+    if (size < 24 || !(
     this[0] == 0x89.toByte() &&
     this[1] == 0x50.toByte() &&
     this[2] == 0x4e.toByte() &&
@@ -260,4 +266,19 @@ private fun ByteArray.isPng(): Boolean = size >= 8 &&
     this[4] == 0x0d.toByte() &&
     this[5] == 0x0a.toByte() &&
     this[6] == 0x1a.toByte() &&
-    this[7] == 0x0a.toByte()
+    this[7] == 0x0a.toByte() &&
+    this[8] == 0.toByte() && this[9] == 0.toByte() && this[10] == 0.toByte() && this[11] == 13.toByte() &&
+    this[12] == 'I'.code.toByte() && this[13] == 'H'.code.toByte() &&
+    this[14] == 'D'.code.toByte() && this[15] == 'R'.code.toByte()
+    )) {
+        return null
+    }
+    fun unsignedInt(offset: Int): Long =
+        ((this[offset].toLong() and 0xff) shl 24) or
+            ((this[offset + 1].toLong() and 0xff) shl 16) or
+            ((this[offset + 2].toLong() and 0xff) shl 8) or
+            (this[offset + 3].toLong() and 0xff)
+    val width = unsignedInt(16)
+    val height = unsignedInt(20)
+    return (width * height).takeIf { width > 0 && height > 0 }
+}
