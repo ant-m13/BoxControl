@@ -8,6 +8,8 @@ import io.github.antm13.boxcontrol.data.RemoteApp
 import io.github.antm13.boxcontrol.data.RuntimePermission
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
+import java.io.ByteArrayOutputStream
 
 class AdbCommands(private val connection: BoxAdbConnection) {
     suspend fun summary(): DeviceSummary = coroutineScope {
@@ -142,12 +144,19 @@ class AdbCommands(private val connection: BoxAdbConnection) {
     suspend fun screenshot(): ByteArray {
         val stream = connection.open("exec-out:screencap -p")
         return try {
-            buildList<Byte> {
+            withTimeout(SCREENSHOT_TIMEOUT_MS) {
+                val output = ByteArrayOutputStream()
                 while (true) {
                     val chunk = stream.read() ?: break
-                    chunk.forEach(::add)
+                    if (output.size().toLong() + chunk.size > MAX_SCREENSHOT_BYTES) {
+                        throw AdbException.Protocol("скриншот превышает ${MAX_SCREENSHOT_BYTES / (1024 * 1024)} МБ")
+                    }
+                    output.write(chunk)
                 }
-            }.toByteArray()
+                output.toByteArray()
+            }.also { image ->
+                if (!image.isPng()) throw AdbException.Protocol("приставка вернула не PNG-изображение")
+            }
         } finally {
             stream.close()
         }
@@ -233,6 +242,8 @@ class AdbCommands(private val connection: BoxAdbConnection) {
     }
 
     private companion object {
+        const val SCREENSHOT_TIMEOUT_MS = 30_000L
+        const val MAX_SCREENSHOT_BYTES = 64L * 1024 * 1024
         val PROPERTY_PATTERN = Regex("^\\[([^]]+)]\\: \\[(.*)]$")
         val DIAGNOSTIC_PROPERTIES = setOf(
             "ro.product.manufacturer", "ro.product.model", "ro.build.version.release",
@@ -240,3 +251,13 @@ class AdbCommands(private val connection: BoxAdbConnection) {
         )
     }
 }
+
+private fun ByteArray.isPng(): Boolean = size >= 8 &&
+    this[0] == 0x89.toByte() &&
+    this[1] == 0x50.toByte() &&
+    this[2] == 0x4e.toByte() &&
+    this[3] == 0x47.toByte() &&
+    this[4] == 0x0d.toByte() &&
+    this[5] == 0x0a.toByte() &&
+    this[6] == 0x1a.toByte() &&
+    this[7] == 0x0a.toByte()
