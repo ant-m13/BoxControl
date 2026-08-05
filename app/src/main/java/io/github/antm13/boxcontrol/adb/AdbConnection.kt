@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class AdbConnection private constructor(
     private val socket: Socket,
     private val scope: CoroutineScope,
+    internal val maxPayload: Int,
 ) : BoxAdbConnection {
     private val input = socket.getInputStream()
     private val output = socket.getOutputStream()
@@ -194,7 +195,8 @@ class AdbConnection private constructor(
                     throw AdbException.Protocol("приставка не завершила рукопожатие")
                 }
 
-                AdbConnection(socket, CoroutineScope(SupervisorJob() + Dispatchers.IO)).also { it.startReader() }
+                val maxPayload = negotiatedPayload(response.arg1)
+                AdbConnection(socket, CoroutineScope(SupervisorJob() + Dispatchers.IO), maxPayload).also { it.startReader() }
             } catch (error: Throwable) {
                 socket.close()
                 attempt?.ensureActive()
@@ -241,7 +243,7 @@ class AdbStream internal constructor(
         check(!closed)
         var offset = 0
         while (offset < data.size) {
-            val length = minOf(AdbProtocol.MAX_PAYLOAD, data.size - offset)
+            val length = minOf(connection.maxPayload, data.size - offset)
             val part = if (offset == 0 && length == data.size) data else data.copyOfRange(offset, offset + length)
             connection.send(AdbPacket(AdbProtocol.A_WRTE, localId, remoteId, part))
             val reply = incoming.receive()
@@ -281,4 +283,9 @@ class AdbStream internal constructor(
             incoming.close()
         }
     }
+}
+
+internal fun negotiatedPayload(peerMaximum: Int): Int {
+    if (peerMaximum <= 0) throw AdbException.Protocol("приставка объявила недопустимый размер ADB-кадра")
+    return minOf(AdbProtocol.MAX_PAYLOAD, peerMaximum)
 }

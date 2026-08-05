@@ -69,4 +69,11 @@ class AdbProtocolTest {
             AdbProtocol.read(input)
         }
     }
+
+    @Test
+    fun `outgoing payload respects the peer limit`() {
+        assertEquals(4_096, negotiatedPayload(4_096))
+        assertEquals(AdbProtocol.MAX_PAYLOAD, negotiatedPayload(AdbProtocol.MAX_PAYLOAD * 2))
+        assertThrows(AdbException.Protocol::class.java) { negotiatedPayload(0) }
+    }
 }
