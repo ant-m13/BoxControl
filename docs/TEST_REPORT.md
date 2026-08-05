@@ -1,15 +1,16 @@
 # Отчёт о тестировании
 
-Дата базовой проверки: 29 июля 2026.
+Дата выпускной проверки: 5 августа 2026.
 
 ## Автоматические проверки
 
 - `assembleDebug` — сборка Android APK с `compileSdk 36`, `minSdk 26`;
-- `testDebugUnitTest` — wire round-trip и контроль checksum ADB-пакета, little-endian command ID, валидация/экранирование package name и путей;
+- `testDebugUnitTest` — 19 unit-тестов: wire round-trip и контроль checksum ADB-пакета, согласование max payload с приставкой, защита от пустого socket read, валидация shell-ввода/путей, разбор PNG и ограничение разрешения скриншота;
 - Room instrumentation test — round-trip профиля и истории (требует эмулятор/устройство);
-- `lintDebug` — 0 ошибок, 20 предупреждений. Оставшиеся предупреждения относятся к доступным обновлениям зависимостей, рекомендуемой миграции kapt→KSP, фиксированной портретной ориентации из ТЗ, remote `/sdcard` paths и trust manager из pairing/TLS-библиотеки (доверие закрепляется успешным SPAKE2 pairing, а не публичным CA).
+- `lintDebug` — 0 ошибок, 14 предупреждений. Оставшиеся относятся к обновлениям, которые требуют AGP 9.1/compileSdk 37, возможной миграции kapt→KSP, корректному `mipmap-anydpi-v26` adaptive icon и TrustManager из pairing/TLS-библиотеки (доверие закрепляется успешным SPAKE2 pairing, а не публичным CA).
 - `assembleRelease -PboxControlUseDebugSigning=true` — R8/resource shrinking успешно, release APK не содержит флаг `debuggable`.
-- `apksigner verify` — APK Signature Scheme v2 проверена; RSA 2048, один signer.
+- `apksigner verify` — APK Signature Scheme v2 проверена; RSA 2048, один signer. Проверенный тестовый APK: `versionCode 3`, `versionName 0.1.0`, размер 11 737 992 байт, SHA-256 `faef9eea66ffc194512be061f6459e3f8b976d67b568cbd79308060e09c973a0f`.
+- `aapt dump permissions` — в release APK есть только Internet, состояние сети, foreground data sync, уведомления и системное внутреннее permission AndroidX; лишние `READ_PHONE_STATE`, `READ_EXTERNAL_STORAGE` и `WRITE_EXTERNAL_STORAGE` отсутствуют.
 
 ## Матрица платформ
 
@@ -20,7 +21,7 @@
 | Классический ADB over TCP | Реализован; нужен приёмочный прогон с реальной приставкой |
 | Wireless Debugging pairing | Реализован через libadb-android; требуется полевой прогон с Android 11–16 |
 
-Подключённых Android-устройств/эмуляторов в момент сборки не было, поэтому `connectedDebugAndroidTest` не запускался. Инструментальный тест включён в исходный код и готов к запуску командой из `docs/BUILD.md`.
+Подключённых Android-устройств/эмуляторов в момент выпускной проверки не было, поэтому `connectedDebugAndroidTest` и ручной прогон с Android TV/Box не запускались. Инструментальный тест включён в исходный код и готов к запуску командой из `docs/BUILD.md`.
 
 ## Ручной приёмочный прогон
 
