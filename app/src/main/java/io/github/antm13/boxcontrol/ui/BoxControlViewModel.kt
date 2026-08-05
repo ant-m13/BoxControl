@@ -65,6 +65,7 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _summary = MutableStateFlow(DeviceSummary())
     val summary = _summary.asStateFlow()
+    private var summaryRefreshJob: Job? = null
     private val _apps = MutableStateFlow<List<RemoteApp>>(emptyList())
     val apps = _apps.asStateFlow()
     private val _permissions = MutableStateFlow<List<RuntimePermission>>(emptyList())
@@ -188,8 +189,16 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
 
     fun disconnect() = viewModelScope.launch { sessions.disconnect() }
 
-    fun refreshSummary() = viewModelScope.launch {
-        operation("Обновление сведений") { _summary.value = AdbCommands(it).summary() }
+    fun refreshSummary() {
+        if (summaryRefreshJob?.isActive == true) return
+        summaryRefreshJob = viewModelScope.launch {
+            try {
+                operation("Обновление сведений") { AdbCommands(it).summary() }
+                    ?.let { _summary.value = it }
+            } finally {
+                if (summaryRefreshJob === currentCoroutineContext()[Job]) summaryRefreshJob = null
+            }
+        }
     }
 
     fun loadApps() = viewModelScope.launch {
@@ -282,52 +291,59 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun createFolder(name: String) = viewModelScope.launch {
-        runCatching {
+        val invalid = runCatching {
             require(name.isNotBlank() && '/' !in name && '\u0000' !in name) { "Некорректное имя папки" }
-            operation("Создание папки") {
+        }.exceptionOrNull()
+        if (invalid != null) {
+            error(invalid)
+            return@launch
+        }
+        if (operation("Создание папки") {
                 AdbCommands(it).mkdir("${_path.value.trimEnd('/')}/$name")
-            }
-            loadFiles()
-        }.onFailure(::error)
+            } != null
+        ) loadFiles()
     }
 
     fun rename(item: RemoteFile, name: String) = viewModelScope.launch {
-        runCatching {
+        val invalid = runCatching {
             require(name.isNotBlank() && '/' !in name && '\u0000' !in name) { "Некорректное имя" }
-            operation("Переименование") {
+        }.exceptionOrNull()
+        if (invalid != null) {
+            error(invalid)
+            return@launch
+        }
+        if (operation("Переименование") {
                 AdbCommands(it).rename(item.path, "${_path.value.trimEnd('/')}/$name")
-            }
-            loadFiles()
-        }.onFailure(::error)
+            } != null
+        ) loadFiles()
     }
 
     fun copyRemote(item: RemoteFile, destination: String) = viewModelScope.launch {
-        runCatching {
-            require(destination.startsWith('/')) { "Укажите абсолютный путь назначения" }
-            operation("Копирование ${item.name}") { AdbCommands(it).copy(item.path, destination) }
-            loadFiles()
-        }.onFailure(::error)
+        if (!destination.startsWith('/')) {
+            error(IllegalArgumentException("Укажите абсолютный путь назначения"))
+            return@launch
+        }
+        if (operation("Копирование ${item.name}") { AdbCommands(it).copy(item.path, destination) } != null) loadFiles()
     }
 
     fun moveRemote(item: RemoteFile, destination: String) = viewModelScope.launch {
-        runCatching {
-            require(destination.startsWith('/')) { "Укажите абсолютный путь назначения" }
-            operation("Перемещение ${item.name}") { AdbCommands(it).rename(item.path, destination) }
-            loadFiles()
-        }.onFailure(::error)
+        if (!destination.startsWith('/')) {
+            error(IllegalArgumentException("Укажите абсолютный путь назначения"))
+            return@launch
+        }
+        if (operation("Перемещение ${item.name}") { AdbCommands(it).rename(item.path, destination) } != null) loadFiles()
     }
 
     fun deleteRemote(item: RemoteFile) = viewModelScope.launch {
-        operation("Удаление ${item.name}") { AdbCommands(it).delete(item.path, item.isDirectory) }
-        loadFiles()
+        if (operation("Удаление ${item.name}") { AdbCommands(it).delete(item.path, item.isDirectory) } != null) loadFiles()
     }
 
     fun pullFile(item: RemoteFile, uri: Uri, resolver: ContentResolver) = viewModelScope.launch {
-        operation("Скачивание ${item.name}") {
+        val result = operation("Скачивание ${item.name}") {
             val output = requireNotNull(resolver.openOutputStream(uri, "w")) { "Не удалось создать файл" }
             AdbSyncClient(it).pull(item.path, output, item.size)
         }
-        _events.emit(UiEvent("Файл скачан"))
+        if (result != null) _events.emit(UiEvent("Файл скачан"))
     }
 
     fun keyEvent(code: Int, longPress: Boolean = false) = viewModelScope.launch {
@@ -335,7 +351,7 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun inputText(text: String) = viewModelScope.launch {
-        runCatching { operation("Ввод текста") { AdbCommands(it).inputText(text) } }.onFailure(::error)
+        operation("Ввод текста") { AdbCommands(it).inputText(text) }
     }
 
     fun touchSwipe(x1: Int, y1: Int, x2: Int, y2: Int, duration: Int) = viewModelScope.launch {
@@ -351,12 +367,12 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun reboot() = viewModelScope.launch {
-        operation("Перезагрузка") { AdbCommands(it).reboot() }
-        sessions.disconnect()
+        if (operation("Перезагрузка") { AdbCommands(it).reboot() } != null) sessions.disconnect()
     }
 
     fun takeScreenshot() = viewModelScope.launch {
-        operation("Снимок экрана") { _screenshot.value = AdbCommands(it).screenshot() }
+        operation("Снимок экрана") { AdbCommands(it).screenshot() }
+            ?.let { _screenshot.value = it }
     }
 
     fun toggleScreenshotRefresh() {
@@ -370,7 +386,8 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
         screenshotJob = viewModelScope.launch {
             try {
                 while (isActive) {
-                    operation("Обновление экрана") { _screenshot.value = AdbCommands(it).screenshot() }
+                    val image = operation("Обновление экрана") { AdbCommands(it).screenshot() } ?: break
+                    _screenshot.value = image
                     delay(2_000)
                 }
             } finally {
@@ -424,8 +441,14 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     fun clearConsole() { _consoleOutput.value = emptyList() }
 
     private suspend fun <T> operation(name: String, block: suspend (io.github.antm13.boxcontrol.adb.BoxAdbConnection) -> T): T? =
-        runCatching { sessions.operation(name, block) }
-            .onFailure(::error).getOrNull()
+        try {
+            sessions.operation(name, block)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            error(error)
+            null
+        }
 
     private fun error(error: Throwable) {
         _events.tryEmit(UiEvent(error.message ?: "Неизвестная ошибка", error.stackTraceToString().take(20_000)))
