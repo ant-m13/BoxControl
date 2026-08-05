@@ -1,5 +1,6 @@
 package io.github.antm13.boxcontrol.ui
 
+import android.Manifest
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,6 +66,7 @@ fun AppsScreen(viewModel: BoxControlViewModel) {
     var pendingApkDownload by remember { mutableStateOf<RemoteApp?>(null) }
     var permissionApp by remember { mutableStateOf<RemoteApp?>(null) }
     var permissionName by remember { mutableStateOf("") }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val installer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { viewModel.installApk(it, context.contentResolver) }
     }
@@ -75,6 +77,7 @@ fun AppsScreen(viewModel: BoxControlViewModel) {
         val app = pendingApkDownload
         val profile = viewModel.activeProfile.value
         if (uri != null && app != null && profile != null && app.apkPath.isNotBlank()) {
+            if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             context.startForegroundService(TransferService.downloadIntent(context, profile.id, uri, app.apkPath, -1))
         }
         pendingApkDownload = null
