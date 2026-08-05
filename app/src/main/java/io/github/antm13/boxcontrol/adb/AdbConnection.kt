@@ -78,7 +78,10 @@ class AdbConnection private constructor(
         return try {
             val response = withTimeout(COMMAND_TIMEOUT) { stream.incoming.receive() }
             when (response.command) {
-                AdbProtocol.A_OKAY -> stream.apply { remoteId = response.arg0 }
+                AdbProtocol.A_OKAY -> {
+                    if (response.arg0 == 0) throw AdbException.Protocol("поток $service вернул пустой remote id")
+                    stream.apply { remoteId = response.arg0 }
+                }
                 AdbProtocol.A_CLSE -> throw AdbException.Unsupported(service)
                 else -> throw AdbException.Protocol("ожидался OKAY для $service")
             }
@@ -229,8 +232,9 @@ class AdbStream internal constructor(
     private val connection: AdbConnection,
     val localId: Int,
 ) : BoxAdbStream {
-    internal val incoming = Channel<AdbPacket>(Channel.UNLIMITED)
+    internal val incoming = Channel<AdbPacket>(capacity = 64)
     internal var remoteId: Int = 0
+    @Volatile
     private var closed = false
 
     override suspend fun write(data: ByteArray) {
@@ -244,19 +248,25 @@ class AdbStream internal constructor(
 
     override suspend fun read(): ByteArray? {
         if (closed) return null
-        val packet = incoming.receiveCatching().getOrNull() ?: return null
-        return when (packet.command) {
-            AdbProtocol.A_WRTE -> {
-                connection.send(AdbPacket(AdbProtocol.A_OKAY, localId, remoteId))
-                packet.data
+        while (true) {
+            val received = incoming.receiveCatching()
+            val packet = received.getOrNull()
+            if (packet == null) {
+                received.exceptionOrNull()?.let { throw it }
+                return null
             }
-            AdbProtocol.A_CLSE -> {
-                closed = true
-                connection.send(AdbPacket(AdbProtocol.A_CLSE, localId, remoteId))
-                connection.forget(localId)
-                null
+            when (packet.command) {
+                AdbProtocol.A_WRTE -> {
+                    connection.send(AdbPacket(AdbProtocol.A_OKAY, localId, remoteId))
+                    return packet.data
+                }
+                AdbProtocol.A_CLSE -> {
+                    closed = true
+                    connection.send(AdbPacket(AdbProtocol.A_CLSE, localId, remoteId))
+                    connection.forget(localId)
+                    return null
+                }
             }
-            else -> read()
         }
     }
 

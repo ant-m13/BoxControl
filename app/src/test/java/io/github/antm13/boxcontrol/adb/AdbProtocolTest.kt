@@ -6,6 +6,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
+import java.io.InputStream
 
 class AdbProtocolTest {
     @Test
@@ -54,5 +56,17 @@ class AdbProtocolTest {
 
         assertEquals(original.command, decoded.command)
         assertArrayEquals(original.data, decoded.data)
+    }
+
+    @Test
+    fun `empty InputStream reads cannot spin forever`() {
+        val input = object : InputStream() {
+            override fun read(): Int = -1
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = 0
+        }
+
+        assertThrows(EOFException::class.java) {
+            AdbProtocol.read(input)
+        }
     }
 }

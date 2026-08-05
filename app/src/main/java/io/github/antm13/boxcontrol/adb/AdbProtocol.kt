@@ -67,6 +67,7 @@ internal object AdbProtocol {
         while (offset < length) {
             val count = read(result, offset, length - offset)
             if (count < 0) throw EOFException("ADB socket closed")
+            if (count == 0) throw EOFException("ADB socket returned an empty read")
             offset += count
         }
         return result
