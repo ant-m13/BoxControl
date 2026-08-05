@@ -84,10 +84,10 @@ Secrets можно сохранить на уровне репозитория �
 
 ### 3. Выпуск новой версии
 
-1. В рабочей ветке увеличьте `versionCode` и задайте SemVer в `versionName` внутри `app/build.gradle.kts`, например `0.0.2`.
+1. В рабочей ветке увеличьте `versionCode` и задайте SemVer в `versionName` внутри `app/build.gradle.kts`, например `0.1.0`.
 2. Создайте pull request в `main` и дождитесь успешной проверки `Test pull request`.
 3. После merge workflow автоматически обнаружит новую версию, создаст тег `v<versionName>` и опубликует GitHub Release.
 
-Workflow сформирует тег `v<versionName>`, например `v0.0.2`, и создаст раздел **Releases** с файлами `Box-Control-0.0.2.apk` и `Box-Control-0.0.2.apk.sha256`.
+Workflow сформирует тег `v<versionName>`, например `v0.1.0`, и создаст раздел **Releases** с файлами `Box-Control-0.1.0.apk` и `Box-Control-0.1.0.apk.sha256`.
 
 Если версия в `app/build.gradle.kts` не изменилась, новый тег и Release не создаются. Версии с суффиксом (`0.0.2-alpha.1`) автоматически отмечаются как prerelease. Для повторного запуска можно использовать **Actions → Build and Release APK → Run workflow** на ветке `main`.
