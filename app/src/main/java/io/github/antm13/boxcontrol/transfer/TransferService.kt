@@ -59,6 +59,9 @@ class TransferService : Service() {
         val deviceId = intent.getLongExtra(EXTRA_DEVICE_ID, -1)
         val remotePath = intent.getStringExtra(EXTRA_REMOTE_PATH) ?: return START_NOT_STICKY
         val jobId = startId
+        val transferName = runCatching {
+            if (intent.action == ACTION_URL_UPLOAD) remotePath.substringAfterLast('/') else displayName(uri)
+        }.getOrDefault("передача")
         activeCount.incrementAndGet()
         startForeground(jobId, notification(jobId, "Подготовка…", "Подключение", 0, 0, true))
         jobs[jobId] = scope.launch {
@@ -71,11 +74,19 @@ class TransferService : Service() {
                     ACTION_SCREEN_RECORD -> recordScreen(jobId, deviceId, uri, intent.getIntExtra(EXTRA_DURATION, 30))
                     ACTION_URL_UPLOAD -> uploadUrl(jobId, deviceId, intent.getStringExtra(EXTRA_URL) ?: error("URL не указан"), remotePath)
                 }
-                notifications.notify(jobId, notification(jobId, displayName(uri), "Передача завершена", 100, 100, false, done = true))
+                notifications.notify(jobId, notification(jobId, transferName, "Передача завершена", 100, 100, false, done = true))
             } catch (_: CancellationException) {
-                notifications.notify(jobId, notification(jobId, displayName(uri), "Передача отменена", 0, 0, false, failed = true))
+                notifications.notify(jobId, notification(jobId, transferName, "Передача отменена", 0, 0, false, failed = true))
             } catch (error: Throwable) {
-                notifications.notify(jobId, notification(jobId, displayName(uri), error.message ?: "Ошибка передачи", 0, 0, false, failed = true))
+                runCatching {
+                    app.container.repository.log(
+                        deviceId.takeIf { it >= 0 },
+                        "Передача $transferName",
+                        error.stackTraceToString(),
+                        false,
+                    )
+                }
+                notifications.notify(jobId, notification(jobId, transferName, error.message ?: "Ошибка передачи", 0, 0, false, failed = true))
             } finally {
                 jobs.remove(jobId)
                 if (activeCount.decrementAndGet() == 0) {

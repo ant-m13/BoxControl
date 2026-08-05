@@ -15,7 +15,11 @@ class BoxRepository(
     suspend fun markConnected(profile: DeviceProfile) =
         devices.update(profile.copy(lastConnectedAt = System.currentTimeMillis()))
     suspend fun log(deviceId: Long?, action: String, details: String, successful: Boolean) =
-        history.insert(ActionHistory(deviceId = deviceId, action = action, details = details.take(500), successful = successful))
+        history.insert(ActionHistory(deviceId = deviceId, action = action, details = details.take(MAX_HISTORY_DETAILS), successful = successful))
     suspend fun clearHistory() = history.clear()
+
+    private companion object {
+        const val MAX_HISTORY_DETAILS = 20_000
+    }
 }
 

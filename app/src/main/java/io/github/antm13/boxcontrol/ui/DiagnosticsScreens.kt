@@ -31,6 +31,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -182,6 +183,7 @@ private fun buildReport(report: io.github.antm13.boxcontrol.data.DiagnosticRepor
 @Composable
 fun HistoryScreen(viewModel: BoxControlViewModel) {
     val history by viewModel.history.collectAsState()
+    val clipboard = LocalClipboardManager.current
     var clear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
@@ -191,19 +193,27 @@ fun HistoryScreen(viewModel: BoxControlViewModel) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(history.size, key = { history[it].id }) { index -> HistoryItem(history[index]) }
+            items(history.size, key = { history[it].id }) { index ->
+                val item = history[index]
+                HistoryItem(item) {
+                    clipboard.setText(AnnotatedString("${item.action}\n${item.details}"))
+                }
+            }
         }
     }
     if (clear) ConfirmDialog("Очистить историю?", "Локальный журнал операций будет удалён безвозвратно.", onConfirm = { viewModel.clearHistory() }, onDismiss = { clear = false })
 }
 
 @Composable
-private fun HistoryItem(item: ActionHistory) {
+private fun HistoryItem(item: ActionHistory, onCopy: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text(item.action, style = MaterialTheme.typography.titleSmall)
-            Text(DateFormat.getDateTimeInstance().format(Date(item.createdAt)), style = MaterialTheme.typography.labelSmall)
-            Text(item.details, style = MaterialTheme.typography.bodySmall, color = if (item.successful) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(item.action, style = MaterialTheme.typography.titleSmall)
+                Text(DateFormat.getDateTimeInstance().format(Date(item.createdAt)), style = MaterialTheme.typography.labelSmall)
+                Text(item.details, style = MaterialTheme.typography.bodySmall, color = if (item.successful) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            }
+            IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, "Копировать запись") }
         }
     }
 }
