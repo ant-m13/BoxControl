@@ -239,10 +239,14 @@ class AdbStream internal constructor(
 
     override suspend fun write(data: ByteArray) {
         check(!closed)
-        data.asList().chunked(AdbProtocol.MAX_PAYLOAD).forEach { part ->
-            connection.send(AdbPacket(AdbProtocol.A_WRTE, localId, remoteId, part.toByteArray()))
+        var offset = 0
+        while (offset < data.size) {
+            val length = minOf(AdbProtocol.MAX_PAYLOAD, data.size - offset)
+            val part = if (offset == 0 && length == data.size) data else data.copyOfRange(offset, offset + length)
+            connection.send(AdbPacket(AdbProtocol.A_WRTE, localId, remoteId, part))
             val reply = incoming.receive()
             if (reply.command != AdbProtocol.A_OKAY) throw AdbException.ConnectionLost()
+            offset += length
         }
     }
 
