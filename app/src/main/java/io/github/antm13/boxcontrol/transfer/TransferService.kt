@@ -20,9 +20,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.net.HttpURLConnection
@@ -111,9 +113,7 @@ class TransferService : Service() {
                 completed = true
             }
         } finally {
-            if (!completed) runCatching {
-                AdbCommands(app.container.sessions.requireConnection()).delete(partial, false)
-            }
+            if (!completed) cleanupRemote(partial, false)
         }
     }
 
@@ -142,6 +142,7 @@ class TransferService : Service() {
         val remoteRoot = "${destinationDir.trimEnd('/')}/$rootName"
         var completed = false
         var rootExisted = false
+        val partialFiles = mutableListOf<String>()
         try {
             app.container.sessions.operation("Загрузка папки $rootName") { connection ->
                 val commands = AdbCommands(connection)
@@ -165,10 +166,12 @@ class TransferService : Service() {
                         } else if (child.isFile) {
                             val input = requireNotNull(contentResolver.openInputStream(child.uri)) { "Не удалось открыть $childName" }
                             val partial = "$target.$jobId.boxcontrol-partial"
+                            partialFiles += partial
                             sync.push(input, partial, child.length()) { current, total ->
                                 updateProgress(jobId, childName, finishedBytes + current, allBytes, started)
                             }
                             commands.rename(partial, target)
+                            partialFiles -= partial
                             finishedBytes += child.length().coerceAtLeast(0)
                         }
                     }
@@ -178,7 +181,10 @@ class TransferService : Service() {
                 completed = true
             }
         } finally {
-            if (!completed && !rootExisted) runCatching { AdbCommands(app.container.sessions.requireConnection()).delete(remoteRoot, true) }
+            if (!completed) {
+                if (rootExisted) partialFiles.forEach { cleanupRemote(it, false) }
+                else cleanupRemote(remoteRoot, true)
+            }
         }
     }
 
@@ -186,6 +192,9 @@ class TransferService : Service() {
         ensureConnection(deviceId)
         val destination = requireNotNull(DocumentFile.fromTreeUri(this, uri)) { "Папка назначения недоступна" }
         val rootName = safeFileName(remoteRoot.trimEnd('/').substringAfterLast('/'))
+        require(destination.findFile(rootName) == null) {
+            "В выбранной папке уже есть «$rootName». Выберите другую папку назначения."
+        }
         val localRoot = destination.createDirectory(rootName) ?: error("Не удалось создать папку $rootName")
         var completed = false
         try {
@@ -239,7 +248,7 @@ class TransferService : Service() {
                 completed = true
             }
         } finally {
-            runCatching { AdbCommands(app.container.sessions.requireConnection()).delete(remote, false) }
+            cleanupRemote(remote, false)
             if (!completed) runCatching { contentResolver.delete(uri, null, null) }
         }
     }
@@ -288,8 +297,12 @@ class TransferService : Service() {
             }
         } finally {
             http.disconnect()
-            if (!completed) runCatching { AdbCommands(app.container.sessions.requireConnection()).delete("$remotePath.$jobId.boxcontrol-partial", false) }
+            if (!completed) cleanupRemote("$remotePath.$jobId.boxcontrol-partial", false)
         }
+    }
+
+    private suspend fun cleanupRemote(path: String, recursive: Boolean) = withContext(NonCancellable) {
+        runCatching { AdbCommands(app.container.sessions.requireConnection()).delete(path, recursive) }
     }
 
     private fun updateProgress(jobId: Int, name: String, current: Long, total: Long, startedNanos: Long) {
