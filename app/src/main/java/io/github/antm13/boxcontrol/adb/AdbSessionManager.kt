@@ -6,11 +6,15 @@ import io.github.antm13.boxcontrol.data.ConnectionMode
 import io.github.antm13.boxcontrol.data.DeviceProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,8 +59,10 @@ class AdbSessionManager(
     private val keys: AdbKeyStore,
 ) {
     private val mutex = Mutex()
+    private val maintenanceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var connection: BoxAdbConnection? = null
     private val connectionAttempt = AtomicReference<ConnectionAttempt?>(null)
+    private var keepAliveJob: Job? = null
     private val operationIds = AtomicLong(0)
     private val operations = linkedMapOf<Long, OperationHandle>()
     private val _status = MutableStateFlow(ConnectionStatus.DISCONNECTED)
@@ -84,6 +90,7 @@ class AdbSessionManager(
             _status.value = ConnectionStatus.ONLINE
             repository.markConnected(profile)
             repository.log(profile.id, "Подключение", "${profile.host}:${profile.port}", true)
+            startKeepAlive(requireNotNull(connection))
         } catch (cancelled: CancellationException) {
             disconnectInternal()
             throw cancelled
@@ -123,10 +130,37 @@ class AdbSessionManager(
     }
 
     private fun disconnectInternal() {
+        keepAliveJob?.cancel()
+        keepAliveJob = null
         connection?.close()
         connection = null
         _activeProfile.value = null
         _status.value = ConnectionStatus.DISCONNECTED
+    }
+
+    private fun startKeepAlive(connected: BoxAdbConnection) {
+        keepAliveJob?.cancel()
+        keepAliveJob = maintenanceScope.launch {
+            while (isActive) {
+                delay(KEEP_ALIVE_INTERVAL_MS)
+                if (connection !== connected) return@launch
+                if (synchronized(operations) { operations.isNotEmpty() }) continue
+                try {
+                    if (!connected.isConnected) throw AdbException.ConnectionLost()
+                    connected.shell(":", KEEP_ALIVE_TIMEOUT_MS)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    if (connection === connected) {
+                        val profile = _activeProfile.value
+                        val reported = error.asUserFacingAdbError()
+                        repository.log(profile?.id, "Поддержание подключения", reported.message ?: "Ошибка", false)
+                        if (connection === connected) disconnectInternal()
+                    }
+                    return@launch
+                }
+            }
+        }
     }
 
     private suspend fun connectWirelessWithRetry(host: String, port: Int, attempt: ConnectionAttempt): BoxAdbConnection {
@@ -188,6 +222,10 @@ class AdbSessionManager(
             _activeOperation.value?.id?.let(operations::get)
         } ?: return
         handle.job?.cancel(CancellationException("Операция отменена пользователем"))
-        disconnectInternal()
+    }
+
+    private companion object {
+        const val KEEP_ALIVE_INTERVAL_MS = 20_000L
+        const val KEEP_ALIVE_TIMEOUT_MS = 10_000L
     }
 }

@@ -65,7 +65,7 @@ fun OperationStatus(viewModel: BoxControlViewModel) {
             onDismissRequest = { showDetails = false },
             title = { Text("Выполняется операция") },
             text = {
-                Text("${operation!!.name}\n\nОперацию можно отменить. Текущее ADB-соединение будет закрыто, чтобы остановить команду без ожидания тайм-аута.")
+                Text("${operation!!.name}\n\nОперацию можно отменить. Текущая команда будет остановлена, а подключение к приставке останется активным.")
             },
             confirmButton = {
                 Button(onClick = { viewModel.cancelActiveOperation(); showDetails = false }) {
