@@ -1,5 +1,7 @@
 package io.github.antm13.boxcontrol.ui
 
+import android.content.ClipData
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,13 +25,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import kotlinx.coroutines.launch
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -51,7 +55,8 @@ private object Route {
 fun BoxControlApp(viewModel: BoxControlViewModel) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var technicalDetails by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -111,7 +116,11 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
             },
             confirmButton = { TextButton(onClick = { technicalDetails = null }) { Text("Закрыть") } },
             dismissButton = {
-                TextButton(onClick = { clipboard.setText(AnnotatedString(details)) }) {
+                TextButton(onClick = {
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ошибка Box Control", details)))
+                    }
+                }) {
                     Text("Копировать ошибку")
                 }
             },

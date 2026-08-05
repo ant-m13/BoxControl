@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +56,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private object KeyCode {
@@ -70,7 +73,9 @@ fun RemoteScreen(viewModel: BoxControlViewModel) {
     var text by remember { mutableStateOf("") }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragEnd by remember { mutableStateOf(Offset.Zero) }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -108,7 +113,16 @@ fun RemoteScreen(viewModel: BoxControlViewModel) {
                 OutlinedTextField(text, { text = it }, singleLine = true, modifier = Modifier.weight(1f), leadingIcon = { Icon(Icons.Default.Keyboard, null) })
                 Button(onClick = { if (text.isNotEmpty()) viewModel.inputText(text) }, modifier = Modifier.padding(start = 8.dp)) { Text("Ввести") }
             }
-            Button(onClick = { clipboard.getText()?.text?.let(viewModel::inputText) }, modifier = Modifier.padding(top = 8.dp)) {
+            Button(onClick = {
+                scope.launch {
+                    clipboard.getClipEntry()
+                        ?.clipData
+                        ?.getItemAt(0)
+                        ?.coerceToText(context)
+                        ?.toString()
+                        ?.let(viewModel::inputText)
+                }
+            }, modifier = Modifier.padding(top = 8.dp)) {
                 Text("Отправить буфер обмена")
             }
         }

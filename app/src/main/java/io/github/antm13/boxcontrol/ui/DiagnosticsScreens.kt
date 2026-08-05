@@ -1,5 +1,7 @@
 package io.github.antm13.boxcontrol.ui
 
+import android.content.ClipData
+
 import android.content.Intent
 import android.Manifest
 import android.os.Build
@@ -44,17 +46,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import io.github.antm13.boxcontrol.data.ActionHistory
 import io.github.antm13.boxcontrol.transfer.TransferService
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
@@ -65,7 +69,8 @@ fun DiagnosticsScreen(viewModel: BoxControlViewModel) {
     val autoRefresh by viewModel.screenAutoRefresh.collectAsState()
     val active by viewModel.activeProfile.collectAsState()
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var confirmReboot by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableStateOf("30") }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -117,7 +122,9 @@ fun DiagnosticsScreen(viewModel: BoxControlViewModel) {
             Section("Процессы", value.processes)
             Section("Logcat · последние 200 строк", value.logcat)
             OutlinedButton(onClick = {
-                clipboard.setText(AnnotatedString(buildReport(value)))
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Отчёт Box Control", buildReport(value))))
+                }
             }) { Icon(Icons.Default.ContentCopy, null); Text("Копировать отчёт") }
             OutlinedButton(onClick = { saveReport.launch("box-control-report-${System.currentTimeMillis()}.txt") }) {
                 Icon(Icons.Default.Download, null); Text("Сохранить отчёт и Logcat")
@@ -183,7 +190,8 @@ private fun buildReport(report: io.github.antm13.boxcontrol.data.DiagnosticRepor
 @Composable
 fun HistoryScreen(viewModel: BoxControlViewModel) {
     val history by viewModel.history.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var clear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
@@ -196,7 +204,9 @@ fun HistoryScreen(viewModel: BoxControlViewModel) {
             items(history.size, key = { history[it].id }) { index ->
                 val item = history[index]
                 HistoryItem(item) {
-                    clipboard.setText(AnnotatedString("${item.action}\n${item.details}"))
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Журнал Box Control", "${item.action}\n${item.details}")))
+                    }
                 }
             }
         }
