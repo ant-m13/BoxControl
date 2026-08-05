@@ -60,7 +60,11 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
                 actionLabel = if (event.technicalDetails != null) "Подробнее" else null,
                 withDismissAction = true,
             )
-            if (result == SnackbarResult.ActionPerformed) technicalDetails = event.technicalDetails
+            if (result == SnackbarResult.ActionPerformed) {
+                technicalDetails = event.technicalDetails?.let { details ->
+                    "${event.message}\n\n$details"
+                }
+            }
         }
     }
 
@@ -99,7 +103,7 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
     technicalDetails?.let { details ->
         AlertDialog(
             onDismissRequest = { technicalDetails = null },
-            title = { Text("Технические подробности") },
+            title = { Text("Ошибка") },
             text = {
                 SelectionContainer {
                     Text(details, modifier = Modifier.verticalScroll(rememberScrollState()))
@@ -108,7 +112,7 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
             confirmButton = { TextButton(onClick = { technicalDetails = null }) { Text("Закрыть") } },
             dismissButton = {
                 TextButton(onClick = { clipboard.setText(AnnotatedString(details)) }) {
-                    Text("Копировать")
+                    Text("Копировать ошибку")
                 }
             },
         )
