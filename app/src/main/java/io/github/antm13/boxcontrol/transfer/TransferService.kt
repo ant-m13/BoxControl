@@ -82,7 +82,7 @@ class TransferService : Service() {
                     app.container.repository.log(
                         deviceId.takeIf { it >= 0 },
                         "Передача $transferName",
-                        error.stackTraceToString(),
+                        transferFailureHistoryDetail(error),
                         false,
                     )
                 }
@@ -424,3 +424,6 @@ class TransferService : Service() {
         }
     }
 }
+
+internal fun transferFailureHistoryDetail(error: Throwable): String =
+    "Ошибка передачи (${error.javaClass.simpleName})"
