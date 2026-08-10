@@ -61,6 +61,7 @@ class AdbSyncClient(private val connection: BoxAdbConnection) {
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
+                check(count > 0) { "Источник данных вернул пустое чтение" }
                 stream.write(request("DATA", buffer.copyOf(count)))
                 sent += count
                 progress(sent, totalBytes)
