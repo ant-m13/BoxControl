@@ -11,7 +11,7 @@ flowchart TD
     SM --> CONN["AdbConnection"]
     CONN --> RSA["Android Keystore RSA"]
     SM --> TLS["Wireless pairing SPAKE2 / TLS 1.3"]
-    CONN --> SHELL["ADB shell / exec-out"]
+    CONN --> SHELL["ADB shell / exec / localabstract"]
     CONN --> SYNC["Бинарный ADB Sync"]
     CONN --> NET["TCP по указанному IP-адресу"]
 ```

@@ -2,6 +2,7 @@ package io.github.antm13.boxcontrol.adb
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,6 +15,7 @@ class AdbCommandsTest {
         val result = AdbCommands(connection).screenshot()
 
         assertArrayEquals(png, result)
+        assertEquals("exec:screencap -p", connection.openedService)
         assertTrue(connection.stream.closed)
     }
 
@@ -36,8 +38,12 @@ class AdbCommandsTest {
 
     private class ScreenshotConnection(chunks: List<ByteArray>) : BoxAdbConnection {
         val stream = ScreenshotStream(chunks)
+        var openedService: String? = null
         override val isConnected = true
-        override suspend fun open(service: String): BoxAdbStream = stream
+        override suspend fun open(service: String): BoxAdbStream {
+            openedService = service
+            return stream
+        }
         override fun close() = Unit
     }
 

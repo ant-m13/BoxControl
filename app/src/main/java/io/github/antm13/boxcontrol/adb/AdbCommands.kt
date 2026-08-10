@@ -142,7 +142,10 @@ class AdbCommands(private val connection: BoxAdbConnection) {
     }
 
     suspend fun screenshot(): ByteArray {
-        val stream = connection.open("exec-out:screencap -p")
+        // `exec-out` is a command implemented by the desktop adb client, not an
+        // ADB service understood by adbd.  Open the underlying `exec` service
+        // directly to keep the PNG stream binary-safe on device-to-device links.
+        val stream = connection.open("exec:screencap -p")
         return try {
             withTimeout(SCREENSHOT_TIMEOUT_MS) {
                 val output = ByteArrayOutputStream()
