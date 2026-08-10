@@ -22,6 +22,16 @@ class AdbKeyStoreTest {
     }
 
     @Test
+    fun certificateInitializesKeyWhenRequestedFirst() {
+        val keys = AdbKeyStore()
+
+        val certificate = keys.certificate()
+
+        assertEquals("RSA", certificate.publicKey.algorithm)
+        assertTrue(keys.exists())
+    }
+
+    @Test
     fun deletingKeyChangesFingerprintOnNextAccess() {
         val keys = AdbKeyStore()
         val originalFingerprint = keys.fingerprint()

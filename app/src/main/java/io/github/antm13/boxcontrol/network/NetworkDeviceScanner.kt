@@ -2,7 +2,6 @@ package io.github.antm13.boxcontrol.network
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -35,18 +34,10 @@ class NetworkDeviceScanner(context: Context) {
 
     private fun localAddress(): LocalAddress? {
         val active = connectivity.activeNetwork
-        val networks = connectivity.allNetworks.sortedBy { network ->
-            val capabilities = connectivity.getNetworkCapabilities(network)
-            when {
-                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> 0
-                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> 1
-                network == active -> 2
-                else -> 3
-            }
-        }
-        return networks.asSequence()
-            .mapNotNull(connectivity::getLinkProperties)
-            .flatMap { it.linkAddresses.asSequence() }
+            ?: return null
+        val addresses = connectivity.getLinkProperties(active)?.linkAddresses
+            ?: return null
+        return addresses.asSequence()
             .mapNotNull { link ->
                 (link.address as? Inet4Address)
                     ?.takeIf { !it.isLoopbackAddress && it.isSiteLocalAddress }

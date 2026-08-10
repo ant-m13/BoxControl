@@ -7,7 +7,9 @@
 - Build Tools 35.0.0 или новее;
 - интернет для первой загрузки зависимостей.
 
-Проект содержит Gradle Wrapper 8.14.3 и использует Android Gradle Plugin 8.13.0 / Kotlin 2.2.20.
+Проект содержит Gradle Wrapper 8.14.5 и использует Android Gradle Plugin 8.13.0 / Kotlin 2.2.20.
+
+`compileSdk` и `targetSdk` закреплены на API 36. Более новые Core и Lifecycle требуют одновременной миграции на AGP 9.1 и API 37; не обновляйте их отдельно, пока такая миграция не запланирована и не проверена.
 
 ## Debug APK
 
@@ -41,7 +43,7 @@ Production-ключ не включён в репозиторий. В Android St
 .\gradlew.bat testDebugUnitTest lintDebug
 ```
 
-Инструментальный Room-тест требует подключённое устройство или эмулятор API 26+:
+Инструментальные тесты Room и Android Keystore требуют подключённое устройство или эмулятор API 26+:
 
 ```powershell
 .\gradlew.bat connectedDebugAndroidTest

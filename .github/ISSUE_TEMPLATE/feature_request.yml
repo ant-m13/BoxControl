@@ -1,0 +1,29 @@
+name: Предложить улучшение
+description: Предложите понятную и проверяемую возможность.
+title: "[Идея]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую проблему решает идея?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемое решение
+      description: Опишите ожидаемый сценарий, а не только элемент интерфейса.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы
+      description: Какие обходные пути или другие решения вы рассматривали?
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Безопасность
+      options:
+        - label: Предложение не требует публикации ADB в интернете и не предполагает передачу ключей в облако.
+          required: true
