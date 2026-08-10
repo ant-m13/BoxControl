@@ -259,7 +259,7 @@ fun SecurityScreen(viewModel: BoxControlViewModel) {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text("Режим разработчика", style = MaterialTheme.typography.titleMedium)
-                    Text("Включает произвольную ADB-консоль. Команды могут повредить данные.", style = MaterialTheme.typography.labelSmall)
+                    Text("Включает произвольную ADB-консоль и завершает текущую сессию. Команды могут повредить данные.", style = MaterialTheme.typography.labelSmall)
                 }
                 Switch(checked = developerMode, onCheckedChange = viewModel::setDeveloperMode)
             }
