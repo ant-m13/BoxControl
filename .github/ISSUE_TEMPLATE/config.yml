@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Сообщить об уязвимости
+    url: https://github.com/ant-m13/BoxControl/security/advisories/new
+    about: Не публикуйте уязвимости и конфиденциальные данные в открытом issue.
+  - name: Документация по сборке
+    url: https://github.com/ant-m13/BoxControl/blob/main/docs/BUILD.md
+    about: Проверьте требования и команды локальной проверки.
