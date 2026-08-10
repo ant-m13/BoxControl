@@ -4,6 +4,7 @@ import android.content.ClipData
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,6 +34,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -111,7 +114,10 @@ fun BoxControlApp(viewModel: BoxControlViewModel) {
             title = { Text("Ошибка") },
             text = {
                 SelectionContainer {
-                    Text(details, modifier = Modifier.verticalScroll(rememberScrollState()))
+                    Text(
+                        details,
+                        modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    )
                 }
             },
             confirmButton = { TextButton(onClick = { technicalDetails = null }) { Text("Закрыть") } },
@@ -134,7 +140,7 @@ private fun ScreenFrame(title: String, nav: NavHostController, viewModel: BoxCon
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад")

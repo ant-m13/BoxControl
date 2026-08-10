@@ -2,12 +2,16 @@ package io.github.antm13.boxcontrol.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -54,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.antm13.boxcontrol.data.ConnectionStatus
 import io.github.antm13.boxcontrol.data.DeviceProfile
@@ -62,7 +67,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceListScreen(
     viewModel: BoxControlViewModel,
@@ -126,7 +131,7 @@ fun DeviceListScreen(
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(profile.name, style = MaterialTheme.typography.titleLarge)
+                                    Text(profile.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text("${profile.host}:${profile.port}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(if (profile.connectionMode == ConnectionMode.WIRELESS_TLS.name) "Wireless Debugging · TLS" else "Классический ADB over TCP", style = MaterialTheme.typography.labelSmall)
                                 }
@@ -135,7 +140,10 @@ fun DeviceListScreen(
                             profile.lastConnectedAt?.let {
                                 Text("Последнее подключение: ${DateFormat.getDateTimeInstance().format(Date(it))}", style = MaterialTheme.typography.labelMedium)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 if (active?.id == profile.id && status == ConnectionStatus.ONLINE) {
                                     Button(onClick = onDashboard) { Text("Открыть") }
                                     OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Отключить") }
@@ -179,6 +187,7 @@ fun DeviceListScreen(
     pairing?.let { profile -> PairDialog(profile, { pairing = null }) { port, code -> viewModel.pairDevice(profile, port, code); pairing = null } }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeviceDialog(
     viewModel: BoxControlViewModel,
@@ -201,7 +210,7 @@ private fun DeviceDialog(
         title = { Text(if (profile == null) "Новое устройство" else "Параметры устройства") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedTextField(
@@ -210,9 +219,10 @@ private fun DeviceDialog(
                     label = { Text("Название (необязательно)") },
                     supportingText = { Text("Если оставить пустым, приложение попробует определить сетевое имя.") },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(host, { host = it }, label = { Text("IPv4 или IPv6") }, singleLine = true)
-                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("ADB-порт") }, singleLine = true)
+                OutlinedTextField(host, { host = it }, label = { Text("IPv4 или IPv6") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("ADB-порт") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(
                     onClick = { viewModel.scanNetwork(port.toIntOrNull() ?: 0) },
                     enabled = !scan.isScanning && port.toIntOrNull()?.let { it in 1..65535 } == true,
@@ -223,7 +233,7 @@ private fun DeviceDialog(
                 }
                 if (scan.isScanning) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp))
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         Text("Проверяем адреса…", modifier = Modifier.weight(1f))
                         TextButton(onClick = viewModel::cancelNetworkScan) { Text("Отменить") }
                     }
@@ -266,7 +276,7 @@ private fun DeviceDialog(
                     )
                 }
                 if (mode == ConnectionMode.WIRELESS_TLS.name) {
-                    OutlinedTextField(pairingPort, { pairingPort = it.filter(Char::isDigit).take(5) }, label = { Text("Порт сопряжения (можно позже)") }, singleLine = true)
+                    OutlinedTextField(pairingPort, { pairingPort = it.filter(Char::isDigit).take(5) }, label = { Text("Порт сопряжения (можно позже)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("Порт подключения указывается в поле «ADB-порт». Порт из окна с кодом используется только для сопряжения и обычно отличается.", style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -295,8 +305,8 @@ private fun PairDialog(profile: DeviceProfile, onDismiss: () -> Unit, onPair: (I
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("На приставке откройте «Беспроводная отладка → Сопряжение с помощью кода» и не закрывайте окно до завершения.")
-                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Порт сопряжения") }, singleLine = true)
-                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("Шестизначный код") }, singleLine = true)
+                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Порт сопряжения") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("Шестизначный код") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = { Button(onClick = { onPair(port.toIntOrNull() ?: 0, code) }, enabled = code.length == 6) { Text("Сопрячь") } },
@@ -327,9 +337,18 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Column { Text(profile?.name ?: "Устройство"); Text(profile?.let { "${it.host}:${it.port}" }.orEmpty(), style = MaterialTheme.typography.labelMedium) } },
+                title = {
+                    Column {
+                        Text(profile?.name ?: "Устройство", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            profile?.let { "${it.host}:${it.port}" }.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 actions = {
-                    OperationStatus(viewModel)
                     IconButton(onClick = { viewModel.refreshSummary() }) { Icon(Icons.Default.Refresh, "Обновить") }
                     IconButton(onClick = { viewModel.disconnect(); onBack() }) { Icon(Icons.Default.PowerSettingsNew, "Отключить") }
                 },
@@ -341,6 +360,7 @@ fun DashboardScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { OperationStatus(viewModel) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     InfoCard("Устройство", "${summary.manufacturer} ${summary.model}", Modifier.weight(1f))
@@ -376,6 +396,6 @@ fun DashboardScreen(
 private fun DashboardButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
     FilledTonalButton(onClick = onClick, modifier = modifier.height(72.dp)) {
         Icon(icon, null)
-        Text(text, modifier = Modifier.padding(start = 8.dp))
+        Text(text, modifier = Modifier.padding(start = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

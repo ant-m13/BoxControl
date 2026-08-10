@@ -6,7 +6,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -52,7 +56,7 @@ import io.github.antm13.boxcontrol.transfer.TransferService
 
 private enum class AppFilter(val title: String) { ALL("Все"), USER("Пользовательские"), SYSTEM("Системные"), RUNNING("Запущенные"), DISABLED("Отключённые") }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AppsScreen(viewModel: BoxControlViewModel) {
     val apps by viewModel.apps.collectAsState()
@@ -66,6 +70,7 @@ fun AppsScreen(viewModel: BoxControlViewModel) {
     var pendingApkDownload by remember { mutableStateOf<RemoteApp?>(null) }
     var permissionApp by remember { mutableStateOf<RemoteApp?>(null) }
     var permissionName by remember { mutableStateOf("") }
+    var showInstallMenu by remember { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val installer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { viewModel.installApk(it, context.contentResolver) }
@@ -97,12 +102,27 @@ fun AppsScreen(viewModel: BoxControlViewModel) {
     }
     Scaffold(
         floatingActionButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FloatingActionButton(onClick = { splitInstaller.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {
-                    Text("S")
-                }
-                FloatingActionButton(onClick = { installer.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {
-                    Icon(Icons.Default.Download, "Установить APK")
+            Box {
+                ExtendedFloatingActionButton(
+                    onClick = { showInstallMenu = true },
+                    icon = { Icon(Icons.Default.Download, null) },
+                    text = { Text("Установить") },
+                )
+                DropdownMenu(expanded = showInstallMenu, onDismissRequest = { showInstallMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Один APK") },
+                        onClick = {
+                            showInstallMenu = false
+                            installer.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Split APK / набор файлов") },
+                        onClick = {
+                            showInstallMenu = false
+                            splitInstaller.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                        },
+                    )
                 }
             }
         }
@@ -129,17 +149,17 @@ fun AppsScreen(viewModel: BoxControlViewModel) {
             Text("Найдено: ${shown.size}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(16.dp, 8.dp))
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 0.dp, 16.dp, 88.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 0.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(shown, key = { it.packageName }) { app ->
                     var menu by remember { mutableStateOf(false) }
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(Modifier.weight(1f)) {
                                     Text(app.label, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text("Версия: ${app.version}", style = MaterialTheme.typography.labelSmall)
                                     if (app.apkPath.isNotBlank()) Text(app.apkPath, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
@@ -164,7 +184,10 @@ fun AppsScreen(viewModel: BoxControlViewModel) {
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Button(onClick = { viewModel.launchApp(app.packageName) }, enabled = app.enabled) {
                                     Icon(Icons.Default.PlayArrow, null); Text("Запустить")
                                 }
@@ -188,7 +211,12 @@ fun AppsScreen(viewModel: BoxControlViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(app.packageName, style = MaterialTheme.typography.labelMedium)
-                    OutlinedTextField(permissionName, { permissionName = it.trim() }, label = { Text("Например, android.permission.CAMERA") })
+                    OutlinedTextField(
+                        permissionName,
+                        { permissionName = it.trim() },
+                        label = { Text("Например, android.permission.CAMERA") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Text("Операция сработает только для runtime-разрешения, объявленного приложением.", style = MaterialTheme.typography.labelSmall)
                     LazyColumn(Modifier.heightIn(max = 280.dp)) {
                         items(permissions, key = { it.name }) { permission ->

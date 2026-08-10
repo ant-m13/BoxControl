@@ -77,15 +77,15 @@ fun RemoteScreen(viewModel: BoxControlViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            RemoteButton(Icons.Default.PowerSettingsNew, "Power", KeyCode.POWER, viewModel)
-            RemoteButton(Icons.Default.Home, "Home", KeyCode.HOME, viewModel)
-            RemoteButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", KeyCode.BACK, viewModel)
-            RemoteButton(Icons.Default.Menu, "Menu", KeyCode.MENU, viewModel)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            RemoteButton(Icons.Default.PowerSettingsNew, "Питание", KeyCode.POWER, viewModel, Modifier.weight(1f))
+            RemoteButton(Icons.Default.Home, "Домой", KeyCode.HOME, viewModel, Modifier.weight(1f))
+            RemoteButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", KeyCode.BACK, viewModel, Modifier.weight(1f))
+            RemoteButton(Icons.Default.Menu, "Меню", KeyCode.MENU, viewModel, Modifier.weight(1f))
         }
 
         Box(Modifier.size(248.dp), contentAlignment = Alignment.Center) {
@@ -96,15 +96,15 @@ fun RemoteScreen(viewModel: BoxControlViewModel) {
             FilledIconButton(onClick = { viewModel.keyEvent(KeyCode.ENTER) }, Modifier.size(88.dp)) { Icon(Icons.Default.Check, "OK") }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            RemoteButton(Icons.AutoMirrored.Filled.VolumeDown, "Громкость −", KeyCode.VOLUME_DOWN, viewModel)
-            RemoteButton(Icons.AutoMirrored.Filled.VolumeMute, "Без звука", KeyCode.MUTE, viewModel)
-            RemoteButton(Icons.AutoMirrored.Filled.VolumeUp, "Громкость +", KeyCode.VOLUME_UP, viewModel)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RemoteButton(Icons.AutoMirrored.Filled.VolumeDown, "Тише", KeyCode.VOLUME_DOWN, viewModel, Modifier.weight(1f))
+            RemoteButton(Icons.AutoMirrored.Filled.VolumeMute, "Без звука", KeyCode.MUTE, viewModel, Modifier.weight(1f))
+            RemoteButton(Icons.AutoMirrored.Filled.VolumeUp, "Громче", KeyCode.VOLUME_UP, viewModel, Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            RemoteButton(Icons.Default.SkipPrevious, "Назад", KeyCode.PREVIOUS, viewModel)
-            RemoteButton(Icons.Default.PlayArrow, "Play/Pause", KeyCode.PLAY_PAUSE, viewModel)
-            RemoteButton(Icons.Default.SkipNext, "Вперёд", KeyCode.NEXT, viewModel)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RemoteButton(Icons.Default.SkipPrevious, "Назад", KeyCode.PREVIOUS, viewModel, Modifier.weight(1f))
+            RemoteButton(Icons.Default.PlayArrow, "Пауза", KeyCode.PLAY_PAUSE, viewModel, Modifier.weight(1f))
+            RemoteButton(Icons.Default.SkipNext, "Далее", KeyCode.NEXT, viewModel, Modifier.weight(1f))
         }
 
         Column(Modifier.fillMaxWidth()) {
@@ -122,7 +122,7 @@ fun RemoteScreen(viewModel: BoxControlViewModel) {
                         ?.toString()
                         ?.let(viewModel::inputText)
                 }
-            }, modifier = Modifier.padding(top = 8.dp)) {
+            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text("Отправить буфер обмена")
             }
         }
@@ -166,15 +166,15 @@ fun RemoteScreen(viewModel: BoxControlViewModel) {
                             },
                         )
                     },
-            ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("touch") } }
+            ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Сенсор") } }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RemoteButton(icon: ImageVector, label: String, code: Int, viewModel: BoxControlViewModel) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun RemoteButton(icon: ImageVector, label: String, code: Int, viewModel: BoxControlViewModel, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,
@@ -183,6 +183,6 @@ private fun RemoteButton(icon: ImageVector, label: String, code: Int, viewModel:
                 onLongClick = { viewModel.keyEvent(code, true) },
             ),
         ) { Box(contentAlignment = Alignment.Center) { Icon(icon, label) } }
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }

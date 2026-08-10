@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +38,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +81,7 @@ fun FilesScreen(viewModel: BoxControlViewModel) {
     var pendingUploads by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var confirmUploads by remember { mutableStateOf(false) }
     var urlDialog by remember { mutableStateOf(false) }
+    var showUploadMenu by remember { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val startUploads: (List<Uri>) -> Unit = { uris ->
         if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -142,16 +143,39 @@ fun FilesScreen(viewModel: BoxControlViewModel) {
 
     Scaffold(
         floatingActionButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FloatingActionButton(onClick = { creatingFolder = true }) { Icon(Icons.Default.CreateNewFolder, "Создать папку") }
-                FloatingActionButton(onClick = { uploadFolder.launch(null) }) { Icon(Icons.Default.FolderCopy, "Загрузить папку") }
-                FloatingActionButton(onClick = { urlDialog = true }) { Icon(Icons.Default.Link, "Загрузить по URL") }
-                ExtendedFloatingActionButton(onClick = { upload.launch(arrayOf("*/*")) }, icon = { Icon(Icons.Default.Upload, null) }, text = { Text("Загрузить") })
+            Box {
+                ExtendedFloatingActionButton(
+                    onClick = { showUploadMenu = true },
+                    icon = { Icon(Icons.Default.Upload, null) },
+                    text = { Text("Загрузить") },
+                )
+                DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Файлы с телефона") },
+                        onClick = { showUploadMenu = false; upload.launch(arrayOf("*/*")) },
+                        leadingIcon = { Icon(Icons.Default.Upload, null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Папку с телефона") },
+                        onClick = { showUploadMenu = false; uploadFolder.launch(null) },
+                        leadingIcon = { Icon(Icons.Default.FolderCopy, null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("По ссылке") },
+                        onClick = { showUploadMenu = false; urlDialog = true },
+                        leadingIcon = { Icon(Icons.Default.Link, null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Создать папку") },
+                        onClick = { showUploadMenu = false; creatingFolder = true },
+                        leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) },
+                    )
+                }
             }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton(
                     enabled = path != "/",
                     onClick = { viewModel.openPath(path.substringBeforeLast('/').ifBlank { "/" }) }
@@ -161,7 +185,7 @@ fun FilesScreen(viewModel: BoxControlViewModel) {
             }
             Text("Доступ зависит от пользователя shell и SELinux прошивки.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             androidx.compose.foundation.lazy.LazyRow(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(listOf("/sdcard", "/sdcard/Download", "/storage/emulated/0", "/storage", "/mnt/media_rw")) { location ->
@@ -170,15 +194,15 @@ fun FilesScreen(viewModel: BoxControlViewModel) {
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp, 8.dp, 12.dp, 112.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(files, key = { it.path }) { file ->
                     var menu by remember { mutableStateOf(false) }
                     Card(
                         Modifier.fillMaxWidth().clickable(enabled = file.isDirectory) { viewModel.openPath(file.path) }
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(if (file.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary)
                             Column(Modifier.weight(1f)) {
                                 Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -188,17 +212,19 @@ fun FilesScreen(viewModel: BoxControlViewModel) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Операции") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                if (!file.isDirectory) {
-                                    DropdownMenuItem({ Text("Скачать") }, onClick = { menu = false; pendingDownload = file; download.launch(file.name) }, leadingIcon = { Icon(Icons.Default.Download, null) })
-                                } else {
-                                    DropdownMenuItem({ Text("Скачать папку") }, onClick = { menu = false; pendingFolderDownload = file; downloadFolder.launch(null) }, leadingIcon = { Icon(Icons.Default.Download, null) })
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Операции") }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    if (!file.isDirectory) {
+                                        DropdownMenuItem({ Text("Скачать") }, onClick = { menu = false; pendingDownload = file; download.launch(file.name) }, leadingIcon = { Icon(Icons.Default.Download, null) })
+                                    } else {
+                                        DropdownMenuItem({ Text("Скачать папку") }, onClick = { menu = false; pendingFolderDownload = file; downloadFolder.launch(null) }, leadingIcon = { Icon(Icons.Default.Download, null) })
+                                    }
+                                    DropdownMenuItem({ Text("Переименовать") }, onClick = { menu = false; renaming = file })
+                                    DropdownMenuItem({ Text("Копировать в…") }, onClick = { menu = false; copying = file })
+                                    DropdownMenuItem({ Text("Переместить в…") }, onClick = { menu = false; moving = file })
+                                    DropdownMenuItem({ Text("Удалить") }, onClick = { menu = false; deleting = file }, leadingIcon = { Icon(Icons.Default.Delete, null) })
                                 }
-                                DropdownMenuItem({ Text("Переименовать") }, onClick = { menu = false; renaming = file })
-                                DropdownMenuItem({ Text("Копировать в…") }, onClick = { menu = false; copying = file })
-                                DropdownMenuItem({ Text("Переместить в…") }, onClick = { menu = false; moving = file })
-                                DropdownMenuItem({ Text("Удалить") }, onClick = { menu = false; deleting = file }, leadingIcon = { Icon(Icons.Default.Delete, null) })
                             }
                         }
                     }
@@ -253,7 +279,15 @@ private fun NameDialog(title: String, label: String, initial: String, onDismiss:
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(value, { value = it }, label = { Text(label) }, singleLine = true) },
+        text = {
+            OutlinedTextField(
+                value,
+                { value = it },
+                label = { Text(label) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
         confirmButton = { TextButton(onClick = { onSave(value) }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
@@ -267,7 +301,7 @@ private fun PathDialog(title: String, initial: String, onDismiss: () -> Unit, on
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value, { value = it }, label = { Text("Полный путь назначения") })
+                OutlinedTextField(value, { value = it }, label = { Text("Полный путь назначения") }, modifier = Modifier.fillMaxWidth())
                 Text("Если объект существует, прошивка может заменить или объединить его.", style = MaterialTheme.typography.labelSmall)
             }
         },
@@ -288,8 +322,8 @@ private fun UrlUploadDialog(onDismiss: () -> Unit, onStart: (String, String) -> 
                 OutlinedTextField(url, {
                     url = it.trim()
                     if (name.isBlank()) name = it.substringBefore('?').substringAfterLast('/').take(240)
-                }, label = { Text("HTTP/HTTPS-ссылка") })
-                OutlinedTextField(name, { name = it.replace("/", "_").replace("\\", "_") }, label = { Text("Имя файла на приставке") })
+                }, label = { Text("HTTP/HTTPS-ссылка") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it.replace("/", "_").replace("\\", "_") }, label = { Text("Имя файла на приставке") }, modifier = Modifier.fillMaxWidth())
                 Text("HTTPS проверяется системным хранилищем сертификатов. Если файл уже существует, он будет перезаписан.", style = MaterialTheme.typography.labelSmall)
             }
         },

@@ -98,8 +98,8 @@ fun DiagnosticsScreen(viewModel: BoxControlViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { viewModel.loadDiagnostics() }) { Icon(Icons.Default.Refresh, null); Text("Обновить") }
-            OutlinedButton(onClick = { viewModel.takeScreenshot() }) { Icon(Icons.Default.CameraAlt, null); Text("Скриншот") }
+            Button(onClick = { viewModel.loadDiagnostics() }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Refresh, null); Text("Обновить") }
+            OutlinedButton(onClick = { viewModel.takeScreenshot() }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.CameraAlt, null); Text("Скриншот") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -194,12 +194,13 @@ fun HistoryScreen(viewModel: BoxControlViewModel) {
     val scope = rememberCoroutineScope()
     var clear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.End) {
             OutlinedButton(onClick = { clear = true }) { Icon(Icons.Default.DeleteForever, null); Text("Очистить") }
         }
         androidx.compose.foundation.lazy.LazyColumn(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 0.dp, 16.dp, 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(history.size, key = { history[it].id }) { index ->
                 val item = history[index]
@@ -217,7 +218,7 @@ fun HistoryScreen(viewModel: BoxControlViewModel) {
 @Composable
 private fun HistoryItem(item: ActionHistory, onCopy: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(item.action, style = MaterialTheme.typography.titleSmall)
                 Text(DateFormat.getDateTimeInstance().format(Date(item.createdAt)), style = MaterialTheme.typography.labelSmall)
@@ -236,11 +237,14 @@ fun SecurityScreen(viewModel: BoxControlViewModel) {
     var thresholdText by remember(threshold) { mutableStateOf(threshold.toString()) }
     var delete by remember { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.loadKeyFingerprint() }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         Text("Отпечаток RSA-ключа", style = MaterialTheme.typography.titleMedium)
         Text(fingerprint, fontFamily = FontFamily.Monospace)
         Text("Приватный ключ хранится в Android Keystore, не резервируется и не покидает телефон. Один ключ используется для сохранённых приставок.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = { delete = true }) { Icon(Icons.Default.DeleteForever, null); Text("Удалить ключ") }
+        OutlinedButton(onClick = { delete = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.DeleteForever, null); Text("Удалить ключ") }
         Text("После удаления потребуется снова подтвердить новый ключ на каждой приставке.", style = MaterialTheme.typography.labelMedium)
         OutlinedTextField(
             value = thresholdText,
@@ -248,19 +252,23 @@ fun SecurityScreen(viewModel: BoxControlViewModel) {
             label = { Text("Подтверждать файлы крупнее, МБ") },
             supportingText = { Text("Передача крупного файла начнётся только после подтверждения") },
             singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = { thresholdText.toIntOrNull()?.let(viewModel::setLargeFileThresholdMb) }) { Text("Сохранить порог") }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text("Режим разработчика", style = MaterialTheme.typography.titleMedium)
-                Text("Включает произвольную ADB-консоль. Команды могут повредить данные.", style = MaterialTheme.typography.labelSmall)
+        Button(onClick = { thresholdText.toIntOrNull()?.let(viewModel::setLargeFileThresholdMb) }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить порог") }
+        Card(Modifier.fillMaxWidth(), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Режим разработчика", style = MaterialTheme.typography.titleMedium)
+                    Text("Включает произвольную ADB-консоль. Команды могут повредить данные.", style = MaterialTheme.typography.labelSmall)
+                }
+                Switch(checked = developerMode, onCheckedChange = viewModel::setDeveloperMode)
             }
-            Switch(checked = developerMode, onCheckedChange = viewModel::setDeveloperMode)
         }
     }
     if (delete) ConfirmDialog("Удалить ADB-ключ?", "Все текущие ADB-авторизации этого телефона перестанут работать.", onConfirm = { viewModel.deleteKey() }, onDismiss = { delete = false })
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DeveloperConsoleScreen(viewModel: BoxControlViewModel) {
     val enabled by viewModel.developerMode.collectAsState()
@@ -281,7 +289,7 @@ fun DeveloperConsoleScreen(viewModel: BoxControlViewModel) {
         )
         return
     }
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(Modifier.weight(1f).fillMaxWidth()) {
             Text(
                 output.joinToString("\n").ifBlank { "Консоль готова" },
@@ -291,7 +299,10 @@ fun DeveloperConsoleScreen(viewModel: BoxControlViewModel) {
             )
         }
         OutlinedTextField(command, { command = it }, label = { Text("Команда") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Button(onClick = { viewModel.runDeveloperCommand(command); command = "" }) { Text("Выполнить") }
             OutlinedButton(onClick = viewModel::clearConsole) { Text("Очистить") }
             OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Завершить сессию") }
