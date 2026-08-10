@@ -17,7 +17,7 @@
 | Очистка данных | `pm clear …` |
 | Файлы | ADB Sync `LIST`, `SEND`, `RECV`; `mkdir`, `mv`, `cp -r`, `rm` для метаопераций |
 | Пульт | `input keyevent`, `input text`, `input swipe` |
-| Скриншот | `exec-out:screencap -p` |
+| Скриншот | ADB-сервис `exec:screencap -p` |
 | Запись экрана | `screenrecord --time-limit …`, затем Sync pull и удаление временного MP4 |
 | Диагностика | `ip addr`, `ip route`, `ps`, `logcat -d -t 200` |
 | Перезагрузка | `reboot` после подтверждения |
