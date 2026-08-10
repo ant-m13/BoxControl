@@ -1,28 +1,28 @@
-# Отчёт о тестировании
+# Отчёт аудита и тестирования
 
-Дата выпускной проверки: 5 августа 2026.
+Дата проверки: 10 августа 2026. Проверялась версия `0.1.2` (`versionCode` 5) из ветки полного аудита.
 
-## Автоматические проверки
+## Выполненные проверки
 
-- `assembleDebug` — сборка Android APK с `compileSdk 36`, `minSdk 26`;
-- `testDebugUnitTest` — 19 unit-тестов: wire round-trip и контроль checksum ADB-пакета, согласование max payload с приставкой, защита от пустого socket read, валидация shell-ввода/путей, разбор PNG и ограничение разрешения скриншота;
-- Room instrumentation test — round-trip профиля и истории (требует эмулятор/устройство);
-- `lintDebug` — 0 ошибок, 14 предупреждений. Оставшиеся относятся к обновлениям, которые требуют AGP 9.1/compileSdk 37, возможной миграции kapt→KSP, корректному `mipmap-anydpi-v26` adaptive icon и TrustManager из pairing/TLS-библиотеки (доверие закрепляется успешным SPAKE2 pairing, а не публичным CA).
-- `assembleRelease -PboxControlUseDebugSigning=true` — R8/resource shrinking успешно, release APK не содержит флаг `debuggable`.
-- `apksigner verify` — APK Signature Scheme v2 проверена; RSA 2048, один signer. Проверенный тестовый APK: `versionCode 3`, `versionName 0.1.0`, размер 11 737 992 байт, SHA-256 `faef9eea66ffc194512be061f6459e3f8b976d67b568cbd79308060e09c973a0f`.
-- `aapt dump permissions` — в release APK есть только Internet, состояние сети, foreground data sync, уведомления и системное внутреннее permission AndroidX; лишние `READ_PHONE_STATE`, `READ_EXTERNAL_STORAGE` и `WRITE_EXTERNAL_STORAGE` отсутствуют.
+- `clean testDebugUnitTest lintDebug assembleDebug assembleRelease -PboxControlUseDebugSigning=true` — успешно;
+- `testDebugUnitTest` — 21 unit-тест: ADB wire protocol, лимиты payload и скриншота, безопасное экранирование shell-ввода, сканирование IPv4-подсети, пустое чтение ADB Sync и редактирование истории передачи;
+- `lintDebug` — 0 ошибок и 7 предупреждений:
+  - 4 предложения обновить Core/Lifecycle; эти версии требуют отдельной миграции на AGP 9.1 и API 37, а проект поддерживает AGP 8.13/API 36;
+  - 1 рекомендация миграции Room с kapt на KSP для скорости сборки;
+  - 2 предупреждения `TrustAllX509TrustManager` из транзитивной Wireless Debugging-библиотеки; она использует trust, установленный успешным SPAKE2 pairing, а не публичные CA;
+- `assembleRelease -PboxControlUseDebugSigning=true` — успешно, с R8 и resource shrinking;
+- `apksigner verify` — release APK подписан тестовым Android Debug сертификатом по схеме v2, RSA 2048. Production-ключ в этой среде не использовался;
+- `aapt dump badging` — пакет `io.github.antm13.boxcontrol`, `versionCode` 5, `versionName` 0.1.2, `minSdk` 26, `targetSdk` 36;
+- `aapt dump permissions` — присутствуют только `INTERNET`, `ACCESS_NETWORK_STATE`, foreground data sync, уведомления и внутреннее permission AndroidX. Унаследованные `READ_PHONE_STATE`, `READ_EXTERNAL_STORAGE` и `WRITE_EXTERNAL_STORAGE` в APK отсутствуют.
 
-## Матрица платформ
+Проверенный release APK: `app-release.apk`, 14 326 648 байт, SHA-256 `18344F14D17B159FB091D1C72C2FF67763EF6B78F2D62EEE1D56AF079E8E4A9A`.
 
-| Платформа | Статус |
-|---|---|
-| Телефон Android 8–16 (API 26–36) | Ограничение зафиксировано Gradle/Manifest; физические устройства в этой рабочей среде не подключены |
-| Android TV / Box Android 9–16 | Требуется полевой прогон на конкретной прошивке и доступном по IP-адресу `adbd` |
-| Классический ADB over TCP | Реализован; нужен приёмочный прогон с реальной приставкой |
-| Wireless Debugging pairing | Реализован через libadb-android; требуется полевой прогон с Android 11–16 |
+## Не выполнено в этой среде
 
-Подключённых Android-устройств/эмуляторов в момент выпускной проверки не было, поэтому `connectedDebugAndroidTest` и ручной прогон с Android TV/Box не запускались. Инструментальный тест включён в исходный код и готов к запуску командой из `docs/BUILD.md`.
+В проекте есть 4 инструментальных теста (Room и Android Keystore), но подключённого Android-устройства или эмулятора не было, поэтому `connectedDebugAndroidTest` не запускался. Не выполнен и полевой прогон на реальных Android TV / Box.
 
-## Ручной приёмочный прогон
+Перед production-выпуском необходимо пройти сценарии на Android TV 9, 12 и 14–16: classic ADB, Wireless Debugging pairing, отозванный ключ, закрытый порт, обрыв передачи, отмена папки, недостаток места, SELinux denial, запись экрана и операции с приложениями. Для production APK используйте настоящий release keystore по [инструкции сборки](BUILD.md).
 
-Перед релизом выполнить все 20 пунктов исходного ТЗ минимум на Android TV 9, 12 и 14/16, отдельно проверить: отозванный ключ, закрытый порт, потерю сетевого соединения посередине передачи, файл больше порога, отмену папки, недостаток места и SELinux denial. Фактические результаты следует дописать в этот документ; проект не заявляет о не выполненном аппаратном тестировании.
+## Итог аудита
+
+Исправлены и покрыты регресс‑проверками проблемы инициализации сертификата Wireless Debugging, пустого чтения ADB Sync, хранения деталей ошибок передачи и устаревшего сетевого API. Документация, лицензии зависимостей, шаблоны PR/issues и политика раскрытия уязвимостей актуализированы.

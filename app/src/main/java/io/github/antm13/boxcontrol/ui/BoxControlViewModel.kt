@@ -429,6 +429,7 @@ class BoxControlViewModel(application: Application) : AndroidViewModel(applicati
     fun setDeveloperMode(enabled: Boolean) {
         preferences.edit { putBoolean("developer_mode", enabled) }
         _developerMode.value = enabled
+        if (enabled) disconnect()
         if (!enabled) _consoleOutput.value = emptyList()
     }
 

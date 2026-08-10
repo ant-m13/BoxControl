@@ -84,8 +84,10 @@ class AdbKeyStore {
     fun delete() = store.deleteEntry(ALIAS)
     fun exists(): Boolean = store.containsAlias(ALIAS)
     fun privateKey(): PrivateKey = getOrCreate().private
-    fun certificate(): Certificate =
-        (store.getEntry(ALIAS, null) as KeyStore.PrivateKeyEntry).certificate
+    fun certificate(): Certificate {
+        getOrCreate()
+        return (store.getEntry(ALIAS, null) as KeyStore.PrivateKeyEntry).certificate
+    }
 
     private fun littleEndian(value: BigInteger, size: Int): ByteArray {
         val bigEndian = value.toByteArray().let { if (it.size > size) it.copyOfRange(it.size - size, it.size) else it }

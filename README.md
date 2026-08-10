@@ -42,4 +42,11 @@ Android-приложение для прямого управления Android 
 - После полного выключения приставки ADB недоступен; Wake-on-LAN не может гарантированно включить устройство без поддержки прошивки/железа.
 - Подписи/названия приложений не всегда доступны пользователю `shell`; в таком случае UI показывает package name.
 
-Подробности: [архитектура](docs/ARCHITECTURE.md), [команды ADB](docs/ADB_COMMANDS.md), [безопасность](docs/SECURITY.md), [отчёт о тестировании](docs/TEST_REPORT.md), [библиотеки и лицензии](docs/THIRD_PARTY_LICENSES.md).
+## Документация и разработка
+
+- [настройка приставки](docs/DEVICE_SETUP.md);
+- [сборка, проверки и выпуск](docs/BUILD.md);
+- [архитектура](docs/ARCHITECTURE.md) и [поддерживаемые ADB-команды](docs/ADB_COMMANDS.md);
+- [модель безопасности](docs/SECURITY.md) и [сообщение об уязвимости](SECURITY.md);
+- [отчёт о тестировании](docs/TEST_REPORT.md), [история изменений](CHANGELOG.md) и [библиотеки и лицензии](docs/THIRD_PARTY_LICENSES.md);
+- [правила участия в разработке](CONTRIBUTING.md).
